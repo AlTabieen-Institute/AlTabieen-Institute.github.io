@@ -50,38 +50,15 @@ input:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1p
       <h1>تسجيل الدخول</h1>
       <div class="rule"></div>
 
-      <div class="tabs" role="tablist">
-        <button role="tab" id="t-student" aria-selected="true" data-p="p-student">طالب / ولي أمر</button>
-        <button role="tab" id="t-staff" aria-selected="false" data-p="p-staff">مشرف</button>
-        <button role="tab" id="t-admin" aria-selected="false" data-p="p-admin">الإدارة</button>
-      </div>
-
-      <div class="panel on" id="p-student">
-        <label for="su">اسم المستخدم</label>
-        <input id="su" class="ltr" autocomplete="username" autocapitalize="none" spellcheck="false">
-        <label for="sp">كلمة المرور</label>
-        <input id="sp" type="password" class="ltr" autocomplete="current-password">
-        <button class="btn" id="goStudent">دخول</button>
-        <p class="hint">اسم المستخدم وكلمة المرور تستلمهما من إدارة المعهد.</p>
-      </div>
-
-      <div class="panel" id="p-staff">
-        <label for="em">البريد الإلكتروني</label>
-        <input id="em" type="email" class="ltr" autocomplete="email">
-        <label for="ep">كلمة المرور</label>
-        <input id="ep" type="password" class="ltr" autocomplete="current-password">
-        <button class="btn" id="goStaff">دخول</button>
-      </div>
-
-      <div class="panel" id="p-admin">
-        <p class="hint">لمدير المعهد والمسؤول عن الموقع.</p>
-        <button class="btn g" id="goGoogle">الدخول بحساب Google</button>
-        <label for="am">أو بالبريد الإلكتروني</label>
-        <input id="am" type="email" class="ltr" autocomplete="email">
-        <label for="ap">كلمة المرور</label>
-        <input id="ap" type="password" class="ltr" autocomplete="current-password">
-        <button class="btn" id="goAdmin">دخول</button>
-      </div>
+      <form id="loginForm">
+        <label for="id">البريد الإلكتروني أو اسم المستخدم</label>
+        <input id="id" class="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="pw">كلمة المرور</label>
+        <input id="pw" type="password" class="ltr" autocomplete="current-password" required>
+        <button class="btn" id="go" type="submit">دخول</button>
+      </form>
+      <p class="hint" style="text-align:center">أو</p>
+      <button class="btn g" id="goGoogle" type="button">الدخول بحساب Google</button>
 
       <div class="msg" id="msg" role="alert"></div>
       <p class="hint">ليس لديك حساب؟ <a href="register.html">اطلب حسابًا جديدًا</a></p>
@@ -159,19 +136,19 @@ async function run(btn, fn){
   btn.disabled = false;
 }
 
-document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
-  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x===b));
-  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id===b.dataset.p));
-  msg("");
-}));
-
-$("goStudent").onclick = e => run(e.target, () => {
-  const u = $("su").value.trim().toLowerCase();
-  if (!/^[a-z0-9._-]{3,30}$/.test(u)) throw {code:"auth/invalid-credential"};
-  return signInWithEmailAndPassword(auth, u + "@" + STUDENT_DOMAIN, $("sp").value);
-});
-$("goStaff").onclick = e => run(e.target, () => signInWithEmailAndPassword(auth, $("em").value.trim(), $("ep").value));
-$("goAdmin").onclick = e => run(e.target, () => signInWithEmailAndPassword(auth, $("am").value.trim(), $("ap").value));
+$("loginForm").onsubmit = e => {
+  e.preventDefault();
+  run($("go"), () => {
+    const v = $("id").value.trim();
+    let email = v;
+    if (!v.includes("@")) {
+      const u = v.toLowerCase();
+      if (!/^[a-z0-9._-]{3,30}$/.test(u)) throw { code: "auth/invalid-credential" };
+      email = u + "@" + STUDENT_DOMAIN;
+    }
+    return signInWithEmailAndPassword(auth, email, $("pw").value);
+  });
+};
 $("goGoogle").onclick = e => run(e.target, () => signInWithPopup(auth, new GoogleAuthProvider()));
 $("logout").onclick = $("logout2").onclick = () => signOut(auth);
 
