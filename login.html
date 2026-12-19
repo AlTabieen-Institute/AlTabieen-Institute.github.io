@@ -170,6 +170,8 @@ onAuthStateChanged(auth, async user => {
       return;
     }
     const d = snap.data();
+    location.replace("app.html");
+    return;
     $("hello").textContent = "مرحبًا " + (d.name || "");
     $("roleLine").textContent = "الصلاحية: " + ROLES[d.role];
     $("soon").textContent = "لوحة التحكم قيد الإنشاء.";
