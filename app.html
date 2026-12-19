@@ -56,7 +56,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <nav id="nav">
     <button data-t="home"><b>🏠</b>الرئيسية</button>
     <button data-t="services"><b>🗂</b>الخدمات</button>
-    <button data-t="alerts"><b>🔔</b>التنبيهات</button>
+    <button data-t="alerts"><b>🔔</b>الإشعارات</button>
     <button data-t="settings"><b>⚙️</b>الإعدادات</button>
   </nav>
 </div>
@@ -77,10 +77,10 @@ const app = initializeApp({
 });
 const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", student: "طالب / ولي أمر" };
+const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
-const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "التنبيهات", settings: "الإعدادات" };
-const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات" };
+const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
+const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات" };
 const SV = [["quran","📖","قرآني"],["follow","🔍","المتابعة"],["attendance","🗓","المواظبة"],["reports","📊","التقارير"],["maqraa","🕌","المقرأة"],["exams","📝","الاختبارات"],["plans","🎯","الخطط"],["top","🏆","المتميزون"],["halaqat","👥","الحلقات"],["students","🎓","الطلاب"],["library","📚","المكتبة"]];
 const READY = ["attendance", "halaqat", "students"];
 let me = null, tab = "home", sub = null, arg = null;
@@ -108,10 +108,10 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = !sub;
   scrollTo(0, 0);
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
-$("back").onclick = () => go("services");
+$("back").onclick = () => go(tab === "settings" ? "settings" : "services");
 document.querySelectorAll("#nav button").forEach(b => b.onclick = () => go(b.dataset.t));
 
 /* ---------- الرئيسية / الخدمات / التنبيهات / الإعدادات ---------- */
@@ -132,10 +132,13 @@ function viewServices(v) {
   });
   v.append(g);
 }
-function viewAlerts(v) { v.append(empty("لا توجد تنبيهات حاليًا.")); }
+function viewAlerts(v) { v.append(empty("لا توجد إشعارات حاليًا.")); }
 function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
-  if (me.role === "admin") v.append(h("a", { class: "btn", href: "admin.html", style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "لوحة الموافقات على الحسابات"));
+  if (mgr()) {
+    v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "manage") }, "إدارة المساجد والحلقات"));
+    v.append(h("a", { class: "btn", href: "admin.html", style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
+  }
   v.append(h("button", { class: "btn o", style: "width:100%", onclick: () => signOut(auth) }, "تسجيل الخروج"));
 }
 
@@ -277,39 +280,59 @@ async function myAttendance(v) {
   } catch (e) { v.append(empty("تعذر التحميل.")); }
 }
 
-/* ---------- الحلقات ---------- */
+/* ---------- الحلقات (عرض) ---------- */
 async function viewHalaqat(v) {
-  const list = h("div");
-  if (mgr()) {
-    let teachers = [];
-    try { teachers = (await getDocs(query(collection(db, "users"), where("role", "==", "halaqa")))).docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) {}
-    const nm = h("input", { placeholder: "اسم الحلقة" });
-    const ts = h("select", {}, h("option", { value: "" }, "— اختر مشرف الحلقة —"), ...teachers.map(t => h("option", { value: t.id }, t.name)));
-    const add = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "إضافة حلقة");
-    v.append(h("div", { class: "card" }, h("b", {}, "حلقة جديدة"), h("label", {}, "الاسم", nm), h("label", {}, "المشرف", ts), add));
-    add.onclick = async () => {
-      if (nm.value.trim().length < 2) return toast("اكتب اسم الحلقة.");
-      if (!ts.value) return toast("اختر مشرف الحلقة.");
-      add.disabled = true;
-      try {
-        await addDoc(collection(db, "halaqat"), { name: nm.value.trim(), teacherUid: ts.value, teacherName: ts.options[ts.selectedIndex].text, createdAt: serverTimestamp() });
-        toast("تمت الإضافة"); go("services", "halaqat");
-      } catch (e) { toast("تعذر الحفظ."); add.disabled = false; }
-    };
-  }
-  v.append(list);
+  let ms = [], hs = [];
+  try { hs = await loadHalaqat(); ms = (await getDocs(collection(db, "mosques"))).docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch (e) { v.append(empty("تعذر التحميل.")); return; }
+  if (!hs.length) v.append(empty("لا توجد حلقات."));
+  ms.forEach(m => {
+    const mh = hs.filter(x => x.mosqueId === m.id);
+    if (!mh.length) return;
+    v.append(h("b", {}, "🕌 " + m.name));
+    mh.forEach(x => v.append(h("div", { class: "card between" }, h("div", {}, h("b", {}, x.name), h("div", { class: "meta" }, "المشرف: " + (x.teacherName || "-"))), x.suspended ? h("span", { class: "pill no" }, "موقوفة") : "")));
+  });
+}
+
+/* ---------- الإعدادات: المساجد والحلقات ---------- */
+async function viewManage(v) {
+  if (!mgr()) return;
+  let ms = [], hs = [], ts = [];
   try {
-    const hs = await loadHalaqat();
-    if (!hs.length) list.append(empty("لا توجد حلقات."));
-    hs.forEach(x => {
-      const c = h("div", { class: "card between" }, h("div", {}, h("b", {}, x.name), h("div", { class: "meta" }, "المشرف: " + (x.teacherName || "-"))));
-      if (mgr()) c.append(h("button", { class: "btn s no", onclick: async () => {
-        if (!confirm("حذف هذه الحلقة؟")) return;
-        try { await deleteDoc(doc(db, "halaqat", x.id)); go("services", "halaqat"); } catch (e) { toast("تعذر الحذف."); }
-      } }, "حذف"));
-      list.append(c);
-    });
-  } catch (e) { list.append(empty("تعذر تحميل الحلقات.")); }
+    ms = (await getDocs(collection(db, "mosques"))).docs.map(d => ({ id: d.id, ...d.data() }));
+    hs = await loadHalaqat();
+    ts = (await getDocs(query(collection(db, "users"), where("role", "==", "halaqa")))).docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) { v.append(empty("تعذر التحميل.")); return; }
+  const run = async (fn, m) => { try { await fn(); toast(m); go("settings", "manage"); } catch (e) { toast("تعذر تنفيذ العملية."); } };
+  const mn = h("input", { placeholder: "اسم المسجد" }), ar = h("input", { placeholder: "الحي (اختياري)" });
+  v.append(h("div", { class: "card" }, h("b", {}, "مسجد جديد"), mn, ar, h("button", { class: "btn", style: "width:100%;margin-top:10px", onclick: () => {
+    if (mn.value.trim().length < 2) return toast("اكتب اسم المسجد.");
+    run(() => addDoc(collection(db, "mosques"), { name: mn.value.trim(), area: ar.value.trim(), createdAt: serverTimestamp() }), "تمت إضافة المسجد");
+  } }, "إضافة مسجد")));
+  ms.forEach(m => v.append(h("div", { class: "card between" }, h("div", {}, h("b", {}, m.name), h("div", { class: "meta" }, m.area || "")),
+    h("button", { class: "btn s no", onclick: () => {
+      if (hs.some(x => x.mosqueId === m.id)) return toast("في المسجد حلقات، احذفها أولًا.");
+      if (confirm("حذف المسجد؟")) run(() => deleteDoc(doc(db, "mosques", m.id)), "تم الحذف");
+    } }, "حذف"))));
+  const msel = h("select", {}, h("option", { value: "" }, "— اختر المسجد * —"), ...ms.map(m => h("option", { value: m.id }, m.name)));
+  const hn = h("input", { placeholder: "اسم الحلقة" });
+  const tsel = h("select", {}, h("option", { value: "" }, "— مشرف الحلقة * —"), ...ts.map(t => h("option", { value: t.id }, t.name)));
+  v.append(h("div", { class: "card" }, h("b", {}, "حلقة جديدة"), msel, hn, tsel, h("button", { class: "btn", style: "width:100%;margin-top:10px", onclick: () => {
+    const m = ms.find(x => x.id === msel.value);
+    if (!m) return toast("اختر المسجد أولًا.");
+    if (hn.value.trim().length < 2) return toast("اكتب اسم الحلقة.");
+    if (!tsel.value) return toast("اختر مشرف الحلقة.");
+    run(() => addDoc(collection(db, "halaqat"), { mosqueId: m.id, mosqueName: m.name, name: hn.value.trim(), teacherUid: tsel.value, teacherName: tsel.options[tsel.selectedIndex].text, suspended: false, createdAt: serverTimestamp() }), "تمت إضافة الحلقة");
+  } }, "إضافة حلقة")));
+  hs.forEach(x => v.append(h("div", { class: "card" }, h("b", {}, x.name + (x.suspended ? " (موقوفة)" : "")),
+    h("div", { class: "meta" }, (x.mosqueName || "بدون مسجد") + " · " + (x.teacherName || "-")),
+    h("div", { class: "row" },
+      h("button", { class: "btn s o", onclick: () => run(() => updateDoc(doc(db, "halaqat", x.id), { suspended: !x.suspended }), x.suspended ? "أُعيد تشغيل الحلقة" : "أُوقفت الحلقة") }, x.suspended ? "إعادة تشغيل" : "إيقاف"),
+      h("button", { class: "btn s no", onclick: async () => {
+        const st = await getDocs(query(collection(db, "students"), where("halaqaId", "==", x.id)));
+        if (!st.empty) return toast("فيها طلاب، انقلهم أولًا.");
+        if (confirm("حذف الحلقة؟")) run(() => deleteDoc(doc(db, "halaqat", x.id)), "تم الحذف");
+      } }, "حذف")))));
 }
 
 /* ---------- الدخول ---------- */
