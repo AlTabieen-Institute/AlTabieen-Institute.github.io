@@ -2,43 +2,91 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0A4A28">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>تسجيل الدخول | معهد التابعين</title>
-<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="theme.css">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=IBM+Plex+Sans+Arabic:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--green:#123B35;--mist:#F3F7F5;--gold:#B8892B;--ink:#14201D;--line:#C9D6D1;--err:#9B2C2C}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;background:var(--mist);color:var(--ink);line-height:1.8;min-height:100vh;display:flex;flex-direction:column}
+header{background:var(--green);color:#fff;padding:14px 20px;border-bottom:4px solid var(--gold);display:flex;justify-content:space-between;align-items:center}
+header a{color:#fff;text-decoration:none}
+.brand{font-family:Amiri,serif;font-size:1.6rem}
+main{flex:1;display:flex;justify-content:center;padding:28px 16px}
+.box{width:100%;max-width:420px}
+h1{font-family:Amiri,serif;font-size:2rem;color:var(--green);margin-bottom:4px}
+.rule{width:60px;height:4px;background:var(--gold);margin:6px 0 18px}
+.tabs{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:18px;background:#fff}
+.tabs button{flex:1;padding:10px 6px;border:0;background:#fff;font:inherit;cursor:pointer;color:var(--ink)}
+.tabs button[aria-selected="true"]{background:var(--green);color:#fff}
+.panel{display:none}
+.panel.on{display:block}
+label{display:block;margin:12px 0 4px;font-weight:500}
+input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+input:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+.ltr{direction:ltr;text-align:left}
+.btn{width:100%;margin-top:18px;padding:12px;border:0;border-radius:6px;background:var(--green);color:#fff;font:inherit;font-weight:500;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn.g{background:#fff;color:var(--ink);border:1px solid var(--line);margin-top:8px}
+.hint{font-size:.95rem;color:#4A5B56;margin-top:10px}
+.msg{margin-top:16px;padding:10px 12px;border-right:4px solid var(--err);background:#fff;color:var(--err);display:none}
+.msg.on{display:block}
+.welcome{background:#fff;border:1px solid var(--line);border-radius:8px;padding:20px}
+.uid{direction:ltr;text-align:left;word-break:break-all;background:var(--mist);padding:8px;border-radius:6px;font-family:monospace;font-size:.9rem;margin:8px 0}
+.out{margin-top:16px;background:none;border:1px solid var(--green);color:var(--green)}
+</style>
 </head>
 <body>
-<div class="auth-hero"><img src="logo-light.webp" alt="معهد التابعين" width="148" height="178"></div>
-<div class="auth">
+<header>
+  <a class="brand" href="index.html">معهد التابعين</a>
+  <a href="index.html">الرئيسية</a>
+</header>
+<main>
+  <div class="box">
 
-  <section class="auth-card" id="loginView">
-    <h1>تسجيل الدخول</h1>
-    <p class="sub">أهلًا بك في منصة معهد التابعين</p>
-    <form id="loginForm">
-      <label for="id">البريد الإلكتروني أو اسم المستخدم</label>
-      <input id="id" class="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-      <label for="pw">كلمة المرور</label>
-      <input id="pw" type="password" class="ltr" autocomplete="current-password" required>
-      <button class="btn" id="go" type="submit">دخول</button>
-    </form>
-    <div class="or">أو</div>
-    <button class="btn g" id="goGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.5 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 019.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 000 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.6l-7.5-5.8c-2 1.4-4.7 2.2-7.7 2.2-6.3 0-11.7-4-13.6-9.8l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>الدخول بحساب Google</button>
-    <div class="msg" id="msg" role="alert"></div>
-    <p class="hint" style="text-align:center">ليس لديك حساب؟ <a href="register.html">اطلب حسابًا جديدًا</a></p>
-  </section>
+    <section id="loginView">
+      <h1>تسجيل الدخول</h1>
+      <div class="rule"></div>
 
-  <section class="auth-card" id="noRoleView" style="display:none">
-    <h1>الحساب غير مفعّل</h1>
-    <p class="sub">تم تسجيل دخولك، لكن لم تُحدَّد صلاحيتك بعد. أرسل هذا المعرّف إلى مسؤول الموقع:</p>
-    <div class="uid" id="uidBox"></div>
-    <button class="btn o" id="logout2" type="button">تسجيل الخروج</button>
-  </section>
+      <form id="loginForm">
+        <label for="id">البريد الإلكتروني أو اسم المستخدم</label>
+        <input id="id" class="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="pw">كلمة المرور</label>
+        <input id="pw" type="password" class="ltr" autocomplete="current-password" required>
+        <button class="btn" id="go" type="submit">دخول</button>
+      </form>
+      <p class="hint" style="text-align:center">أو</p>
+      <button class="btn g" id="goGoogle" type="button">الدخول بحساب Google</button>
 
-</div>
+      <div class="msg" id="msg" role="alert"></div>
+      <p class="hint">ليس لديك حساب؟ <a href="register.html">اطلب حسابًا جديدًا</a></p>
+    </section>
+
+    <section id="homeView" style="display:none">
+      <div class="welcome">
+        <h1 id="hello"></h1>
+        <div class="rule"></div>
+        <p id="roleLine"></p>
+        <p class="hint" id="soon"></p>
+        <a class="btn" id="adminLink" href="admin.html" style="display:none;text-align:center;text-decoration:none">لوحة الإدارة والموافقات</a>
+        <button class="btn out" id="logout">تسجيل الخروج</button>
+      </div>
+    </section>
+
+    <section id="noRoleView" style="display:none">
+      <div class="welcome">
+        <h1>الحساب غير مفعّل</h1>
+        <div class="rule"></div>
+        <p>تم تسجيل دخولك، لكن لم تُحدَّد صلاحيتك بعد. أرسل هذا المعرّف إلى مسؤول الموقع:</p>
+        <div class="uid" id="uidBox"></div>
+        <button class="btn out" id="logout2">تسجيل الخروج</button>
+      </div>
+    </section>
+
+  </div>
+</main>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -68,7 +116,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const views = ["loginView","noRoleView"];
+const views = ["loginView","homeView","noRoleView"];
 const show = v => views.forEach(x => $(x).style.display = x === v ? "block" : "none");
 
 function msg(t){ const m=$("msg"); m.textContent=t||""; m.classList.toggle("on",!!t); }
@@ -103,8 +151,8 @@ $("loginForm").onsubmit = e => {
     return signInWithEmailAndPassword(auth, email, $("pw").value);
   });
 };
-$("goGoogle").onclick = e => run(e.currentTarget, () => signInWithPopup(auth, new GoogleAuthProvider()));
-$("logout2").onclick = () => signOut(auth);
+$("goGoogle").onclick = e => run(e.target, () => signInWithPopup(auth, new GoogleAuthProvider()));
+$("logout").onclick = $("logout2").onclick = () => signOut(auth);
 
 onAuthStateChanged(auth, async user => {
   if (!user) { show("loginView"); return; }
@@ -122,7 +170,14 @@ onAuthStateChanged(auth, async user => {
       show("noRoleView");
       return;
     }
+    const d = snap.data();
     location.replace("app.html");
+    return;
+    $("hello").textContent = "مرحبًا " + (d.name || "");
+    $("roleLine").textContent = "الصلاحية: " + ROLES[d.role];
+    $("soon").textContent = "لوحة التحكم قيد الإنشاء.";
+    $("adminLink").style.display = d.role === "admin" ? "block" : "none";
+    show("homeView");
   } catch (e) {
     await signOut(auth);
     show("loginView");
