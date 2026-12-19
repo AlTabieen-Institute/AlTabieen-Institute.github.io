@@ -61,7 +61,7 @@ const app = initializeApp({
 });
 const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const ROLES = { manager: "مدير المعهد", supervisor: "مشرف", student: "طالب / ولي أمر" };
+const ROLES = { manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", student: "طالب / ولي أمر" };
 
 function el(tag, text, cls){ const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; }
 
