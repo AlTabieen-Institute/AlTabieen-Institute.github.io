@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة الإدارة | معهد التابعين</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=IBM+Plex+Sans+Arabic:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--green:#123B35;--mist:#F3F7F5;--gold:#B8892B;--ink:#14201D;--line:#C9D6D1;--err:#9B2C2C}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;background:var(--mist);color:var(--ink);line-height:1.8}
+header{background:var(--green);color:#fff;padding:14px 20px;border-bottom:4px solid var(--gold);display:flex;justify-content:space-between;align-items:center}
+.brand{font-family:Amiri,serif;font-size:1.6rem}
+header button{background:none;border:1px solid #fff;color:#fff;border-radius:6px;padding:6px 14px;font:inherit;cursor:pointer}
+main{max-width:640px;margin:0 auto;padding:24px 16px}
+h2{font-family:Amiri,serif;font-size:1.6rem;color:var(--green);margin:20px 0 4px}
+.rule{width:50px;height:4px;background:var(--gold);margin-bottom:12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:10px}
+.card b{display:block}
+.meta{color:#4A5B56;font-size:.95rem}
+.ltr{direction:ltr;text-align:right;unicode-bidi:plaintext}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+select{padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+.row button{padding:8px 16px;border:0;border-radius:6px;font:inherit;font-weight:500;cursor:pointer}
+.yes{background:var(--green);color:#fff}
+.no{background:#fff;color:var(--err);border:1px solid var(--err)!important}
+button:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+button:disabled{opacity:.6}
+.empty{color:#4A5B56;padding:8px 0}
+#deny{display:none;background:#fff;border-right:4px solid var(--err);padding:16px;margin-top:20px}
+a{color:var(--green)}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">لوحة الإدارة</span>
+  <button id="out">خروج</button>
+</header>
+<main>
+  <div id="deny">هذه الصفحة لمسؤول الموقع فقط. <a href="login.html">تسجيل الدخول</a></div>
+  <div id="panel" style="display:none">
+    <h2>طلبات الحسابات الجديدة</h2><div class="rule"></div>
+    <div id="pending"></div>
+    <h2>الحسابات المفعّلة</h2><div class="rule"></div>
+    <div id="approved"></div>
+  </div>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocs, updateDoc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
+  authDomain: "altabieen-institute.firebaseapp.com",
+  projectId: "altabieen-institute",
+  storageBucket: "altabieen-institute.firebasestorage.app",
+  messagingSenderId: "853824368666",
+  appId: "1:853824368666:web:71dfd0108864fb745ca1a3"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const ROLES = { manager: "مدير المعهد", supervisor: "مشرف", student: "طالب / ولي أمر" };
+
+function el(tag, text, cls){ const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; }
+
+function roleSelect(current){
+  const s = el("select");
+  for (const k in ROLES){ const o = el("option", ROLES[k]); o.value = k; if (k === current) o.selected = true; s.append(o); }
+  return s;
+}
+
+function card(d, id){
+  const c = el("div", "", "card");
+  c.append(el("b", d.name || "بدون اسم"));
+  const lg = el("span", d.login || "", "meta ltr"); c.append(lg);
+  return c;
+}
+
+async function change(id, data, btns){
+  btns.forEach(b => b.disabled = true);
+  try { await updateDoc(doc(db, "users", id), data); await load(); }
+  catch(e){ alert("تعذر تنفيذ العملية. حاول مرة أخرى."); btns.forEach(b => b.disabled = false); }
+}
+
+async function load(){
+  const P = $("pending"), A = $("approved");
+  P.replaceChildren(); A.replaceChildren();
+
+  const pend = await getDocs(query(collection(db, "users"), where("status", "==", "pending")));
+  if (pend.empty) P.append(el("p", "لا توجد طلبات جديدة.", "empty"));
+  pend.forEach(s => {
+    const d = s.data(), c = card(d, s.id);
+    c.append(el("div", "النوع المطلوب: " + (ROLES[d.requestedRole] || "-"), "meta"));
+    const row = el("div", "", "row"), sel = roleSelect(d.requestedRole);
+    const ok = el("button", "موافقة", "yes"), no = el("button", "رفض", "no");
+    ok.onclick = () => change(s.id, { role: sel.value, status: "approved" }, [ok, no]);
+    no.onclick = () => { if (confirm("رفض هذا الطلب؟")) change(s.id, { role: "none", status: "rejected" }, [ok, no]); };
+    row.append(sel, ok, no); c.append(row); P.append(c);
+  });
+
+  const appr = await getDocs(query(collection(db, "users"), where("status", "==", "approved")));
+  if (appr.empty) A.append(el("p", "لا توجد حسابات.", "empty"));
+  appr.forEach(s => {
+    const d = s.data(), c = card(d, s.id);
+    c.append(el("div", "الصلاحية: " + (ROLES[d.role] || d.role), "meta"));
+    if (s.id !== auth.currentUser.uid) {
+      const row = el("div", "", "row"), sel = roleSelect(d.role);
+      const sv = el("button", "حفظ الصلاحية", "yes"), st = el("button", "إيقاف", "no");
+      sv.onclick = () => change(s.id, { role: sel.value }, [sv, st]);
+      st.onclick = () => { if (confirm("إيقاف هذا الحساب؟")) change(s.id, { role: "none", status: "suspended" }, [sv, st]); };
+      row.append(sel, sv, st); c.append(row);
+    }
+    A.append(c);
+  });
+}
+
+$("out").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async user => {
+  if (!user) { location.href = "login.html"; return; }
+  try {
+    const me = await getDoc(doc(db, "users", user.uid));
+    if (!me.exists() || me.data().role !== "admin") { $("deny").style.display = "block"; return; }
+    $("panel").style.display = "block";
+    await load();
+  } catch(e){ $("deny").style.display = "block"; }
+});
+</script>
+</body>
+</html>
