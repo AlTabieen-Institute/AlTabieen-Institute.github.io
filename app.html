@@ -83,9 +83,11 @@ const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "ا
 const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات" };
 const SV = [["quran","📖","قرآني"],["follow","🔍","المتابعة"],["attendance","🗓","المواظبة"],["reports","📊","التقارير"],["maqraa","🕌","المقرأة"],["exams","📝","الاختبارات"],["plans","🎯","الخطط"],["top","🏆","المتميزون"],["halaqat","👥","الحلقات"],["students","🎓","الطلاب"],["library","📚","المكتبة"]];
 const READY = ["attendance", "halaqat", "students"];
-let me = null, tab = "home", sub = null, arg = null;
+let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
 const staff = () => ["admin", "manager", "supervisor"].includes(me.role);
 const mgr = () => ["admin", "manager"].includes(me.role);
+const sites = () => me.sites || [];
+const worlds = () => me.role === "institute" ? ["institute"] : mgr() ? ["halaqa", "institute"] : me.role === "supervisor" ? [...(sites().some(s => s !== "institute") ? ["halaqa"] : []), ...(sites().includes("institute") ? ["institute"] : [])] : ["halaqa"];
 
 const h = (t, a = {}, ...c) => {
   const e = document.createElement(t);
@@ -124,9 +126,14 @@ function viewHome(v) {
   v.append(g);
 }
 function viewServices(v) {
+  if (worlds().length > 1) {
+    const sw = h("div", { class: "row" });
+    [["halaqa", "الحلقات"], ["institute", "المعهد"]].filter(([k]) => worlds().includes(k)).forEach(([k, l]) => sw.append(h("button", { class: "btn s" + (world === k ? "" : " o"), onclick: () => { world = k; render(); } }, l)));
+    v.append(sw);
+  }
   const g = h("div", { class: "grid" });
   SV.forEach(([id, ic, lb]) => {
-    if (me.role === "student" && ["halaqat", "students"].includes(id)) return;
+    if ((me.role === "student" && ["halaqat", "students"].includes(id)) || (world === "institute" && id === "halaqat")) return;
     const ok = READY.includes(id);
     g.append(tile(ic, lb, () => ok ? go("services", id) : toast("قريبًا بإذن الله"), !ok));
   });
@@ -145,10 +152,19 @@ function viewSettings(v) {
 /* ---------- تحميل البيانات ---------- */
 async function loadStudents() {
   const c = collection(db, "students");
-  const q = me.role === "halaqa" ? query(c, where("halaqaUid", "==", me.uid)) : me.role === "student" ? query(c, where("ownerUid", "==", me.uid)) : c;
-  return (await getDocs(q)).docs.map(d => ({ id: d.id, ...d.data() }));
+  let docs;
+  if (me.role === "halaqa") docs = (await getDocs(query(c, where("halaqaUid", "==", me.uid)))).docs;
+  else if (me.role === "institute") docs = (await getDocs(query(c, where("siteId", "==", "institute")))).docs;
+  else if (me.role === "student") docs = (await getDocs(query(c, where("ownerUid", "==", me.uid)))).docs;
+  else if (me.role === "supervisor") docs = (await Promise.all(sites().map(s => getDocs(query(c, where("siteId", "==", s)))))).flatMap(r => r.docs);
+  else docs = (await getDocs(c)).docs;
+  return docs.map(d => ({ id: d.id, ...d.data() })).filter(s => me.role === "student" || (s.world || "halaqa") === world);
 }
-async function loadHalaqat() { return (await getDocs(collection(db, "halaqat"))).docs.map(d => ({ id: d.id, ...d.data() })); }
+async function loadHalaqat() {
+  const c = collection(db, "halaqat");
+  const qs = me.role === "supervisor" ? sites().map(s => query(c, where("mosqueId", "==", s))) : me.role === "halaqa" ? [query(c, where("teacherUid", "==", me.uid))] : [c];
+  return (await Promise.all(qs.map(q => getDocs(q)))).flatMap(r => r.docs).map(d => ({ id: d.id, ...d.data() }));
+}
 
 /* ---------- الطلاب ---------- */
 async function viewStudents(v) {
@@ -170,7 +186,7 @@ async function viewStudents(v) {
 }
 function stuCard(s, v) {
   const c = h("div", { class: "card" }, h("b", {}, s.name),
-    h("div", { class: "meta" }, (s.halaqaName || "بدون حلقة") + (s.memo ? " · " + s.memo : "")),
+    h("div", { class: "meta" }, (s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "بدون حلقة")) + (s.memo ? " · " + s.memo : "")),
     h("div", {}, "ولي الأمر: " + (s.guardian || "-") + " — ", tel(s.gphone)),
     h("div", {}, "جوال الطالب: ", tel(s.phone)));
   if (s.birth) c.append(h("div", { class: "meta" }, "تاريخ الميلاد: " + s.birth));
@@ -190,7 +206,8 @@ async function studentForm(v, s) {
   let hs = []; try { hs = await loadHalaqat(); } catch (e) {}
   const F = {};
   const f = (k, label, type = "text", ex = {}) => { F[k] = h("input", { type, value: s[k] || "", ...ex }); return h("label", {}, label, F[k]); };
-  const sel = h("select", {}, h("option", { value: "" }, "— بدون حلقة —"), ...hs.map(x => h("option", { value: x.id }, x.name)));
+  hs = hs.filter(x => !x.suspended);
+  const sel = h("select", {}, h("option", { value: "" }, "— اختر الحلقة —"), ...hs.map(x => h("option", { value: x.id }, (x.mosqueName || "") + " — " + x.name)));
   sel.value = s.halaqaId || "";
   const notes = h("textarea", { rows: 3 }); notes.value = s.notes || "";
   const save = h("button", { class: "btn", style: "width:100%;margin-top:18px" }, "حفظ");
@@ -198,7 +215,7 @@ async function studentForm(v, s) {
     f("name", "اسم الطالب الكامل *"), f("birth", "تاريخ الميلاد", "date"),
     f("guardian", "اسم ولي الأمر"), f("gphone", "جوال ولي الأمر *", "tel", { inputmode: "tel", dir: "ltr" }),
     f("phone", "جوال الطالب", "tel", { inputmode: "tel", dir: "ltr" }),
-    h("label", {}, "الحلقة", sel), f("memo", "الحفظ الحالي (مثال: سورة البقرة، الجزء 2)"),
+    world === "halaqa" ? h("label", {}, "الحلقة *", sel) : "", f("memo", "الحفظ الحالي (مثال: سورة البقرة، الجزء 2)"),
     h("label", {}, "ملاحظات", notes),
     mgr() ? f("acc", "اسم مستخدم حساب الطالب (لربط حسابه، اختياري)", "text", { dir: "ltr", autocapitalize: "none" }) : "",
     save, h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: () => go("services", "students") }, "إلغاء")));
@@ -207,8 +224,12 @@ async function studentForm(v, s) {
     if (d.name.length < 3) return toast("اكتب اسم الطالب.");
     if (!/^\+?\d{8,15}$/.test(d.gphone)) return toast("جوال ولي الأمر غير صحيح.");
     if (d.phone && !/^\+?\d{8,15}$/.test(d.phone)) return toast("جوال الطالب غير صحيح.");
-    const hl = hs.find(x => x.id === sel.value);
-    d.halaqaId = hl ? hl.id : ""; d.halaqaName = hl ? hl.name : ""; d.halaqaUid = hl ? hl.teacherUid || "" : "";
+    d.world = world;
+    if (world === "halaqa") {
+      const hl = hs.find(x => x.id === sel.value);
+      if (!hl) return toast("اختر الحلقة.");
+      Object.assign(d, { halaqaId: hl.id, halaqaName: hl.name, halaqaUid: hl.teacherUid || "", mosqueId: hl.mosqueId, mosqueName: hl.mosqueName, siteId: hl.mosqueId });
+    } else Object.assign(d, { halaqaId: "", halaqaName: "", halaqaUid: "", siteId: "institute" });
     d.updatedAt = serverTimestamp();
     save.disabled = true;
     try {
@@ -228,13 +249,21 @@ async function studentForm(v, s) {
 /* ---------- المواظبة ---------- */
 async function viewAttendance(v) {
   if (me.role === "student") return myAttendance(v);
-  let hs = []; try { hs = await loadHalaqat(); } catch (e) {}
+  let hs = [];
+  if (world === "halaqa" && me.role !== "institute") { try { hs = await loadHalaqat(); } catch (e) {} }
+  const off = new Set(hs.filter(x => x.suspended).map(x => x.id));
+  hs = hs.filter(x => !x.suspended);
+  const ms = [...new Map(hs.map(x => [x.mosqueId, x.mosqueName])).entries()];
   const dt = h("input", { type: "date", value: today() });
-  const hsel = h("select", {}, h("option", { value: "" }, "كل الحلقات"), ...hs.map(x => h("option", { value: x.id }, x.name)));
+  const msel = h("select", {}, h("option", { value: "" }, "كل المساجد"), ...ms.map(([id, n]) => h("option", { value: id }, n)));
+  const hsel = h("select", {});
+  const fillH = () => hsel.replaceChildren(h("option", { value: "" }, "كل الحلقات"), ...hs.filter(x => !msel.value || x.mosqueId === msel.value).map(x => h("option", { value: x.id }, x.name)));
+  fillH();
+  const filt = world === "halaqa" && !["halaqa", "institute"].includes(me.role) ? [ms.length > 1 ? msel : "", hsel] : [];
   const sum = h("div", { class: "sum" }), list = h("div");
-  v.append(h("div", { class: "row" }, dt, me.role === "halaqa" ? "" : hsel), sum, list);
+  v.append(h("div", { class: "row" }, dt, ...filt), sum, list);
   let studs = [], rec = {};
-  const rows = () => studs.filter(s => !hsel.value || s.halaqaId === hsel.value);
+  const rows = () => studs.filter(s => !off.has(s.halaqaId) && (!msel.value || s.mosqueId === msel.value) && (!hsel.value || s.halaqaId === hsel.value));
   const count = () => {
     const c = { present: 0, absent: 0, late: 0, excused: 0 }; const r = rows();
     r.forEach(s => rec[s.id] && c[rec[s.id]]++);
@@ -249,7 +278,7 @@ async function viewAttendance(v) {
       const bs = h("div", { class: "st" });
       Object.keys(ST).forEach(k => bs.append(h("button", { class: "sb " + ST[k][1] + (rec[s.id] === k ? " on" : ""), onclick: async () => {
         try {
-          await setDoc(doc(db, "attendance", dt.value + "_" + s.id), { studentId: s.id, studentName: s.name, date: dt.value, status: k, halaqaId: s.halaqaId || "", halaqaUid: s.halaqaUid || "", ownerUid: s.ownerUid || "", by: me.uid, updatedAt: serverTimestamp() });
+          await setDoc(doc(db, "attendance", dt.value + "_" + s.id), { studentId: s.id, studentName: s.name, date: dt.value, status: k, halaqaId: s.halaqaId || "", halaqaUid: s.halaqaUid || "", ownerUid: s.ownerUid || "", world: s.world || "halaqa", siteId: s.siteId || "", by: me.uid, updatedAt: serverTimestamp() });
           rec[s.id] = k;
           [...bs.children].forEach((x, i) => x.classList.toggle("on", Object.keys(ST)[i] === k));
           count();
@@ -264,12 +293,13 @@ async function viewAttendance(v) {
     try {
       studs = await loadStudents();
       const c = collection(db, "attendance");
-      const q = me.role === "halaqa" ? query(c, where("halaqaUid", "==", me.uid), where("date", "==", dt.value)) : query(c, where("date", "==", dt.value));
-      (await getDocs(q)).forEach(d => rec[d.data().studentId] = d.data().status);
+      const D = where("date", "==", dt.value);
+      const qs = me.role === "halaqa" ? [query(c, where("halaqaUid", "==", me.uid), D)] : me.role === "institute" ? [query(c, where("siteId", "==", "institute"), D)] : me.role === "supervisor" ? sites().map(s => query(c, where("siteId", "==", s), D)) : [query(c, D)];
+      for (const q of qs) (await getDocs(q)).forEach(d => rec[d.data().studentId] = d.data().status);
     } catch (e) { list.append(empty("تعذر التحميل.")); return; }
     draw();
   };
-  dt.onchange = load; hsel.onchange = draw; load();
+  dt.onchange = load; hsel.onchange = draw; msel.onchange = () => { fillH(); draw(); }; load();
 }
 async function myAttendance(v) {
   try {
@@ -342,7 +372,8 @@ onAuthStateChanged(auth, async u => {
     const s = await getDoc(doc(db, "users", u.uid));
     const d = s.exists() ? s.data() : null;
     if (!d || !ROLES[d.role]) { location.replace("login.html"); return; }
-    me = { uid: u.uid, name: d.name || "", role: d.role };
+    me = { uid: u.uid, name: d.name || "", role: d.role, sites: d.scope || [] };
+    world = worlds()[0] || "halaqa";
     $("app").hidden = false; render();
   } catch (e) { await signOut(auth); }
 });
