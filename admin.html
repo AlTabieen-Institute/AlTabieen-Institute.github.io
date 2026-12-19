@@ -2,67 +2,35 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F8F6EF">
 <title>الحسابات والموافقات | معهد التابعين</title>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
 <style>
-:root{--g:#0B4A22;--g2:#146B35;--g-soft:#E7F0E9;--gold:#B98A17;--gold-soft:#F7EFD7;--bg:#F6F5F0;--ink:#16221A;--mute:#5E6B62;--line:#E1E4DA;--err:#B03A3A;--sh:0 1px 2px rgba(11,74,34,.06),0 8px 24px rgba(11,74,34,.07)}
-*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-body{font-family:Cairo,Tahoma,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
-header{position:relative;background:linear-gradient(135deg,var(--g),var(--g2));color:#fff;padding:10px 18px;padding-top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;gap:12px;box-shadow:0 2px 12px rgba(11,74,34,.25)}
-header::after{content:"";position:absolute;inset:auto 0 0 0;height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
-header a{color:#fff;text-decoration:none;font-weight:600}
-.wm{height:38px;width:auto;margin-inline-start:auto}
-main{flex:1;display:flex;justify-content:center;padding:26px 16px 36px}
-.box{width:100%;max-width:440px}
-.hero-logo{display:block;width:170px;max-width:55%;height:auto;margin:0 auto 14px}
-h1{font-size:1.55rem;font-weight:700;color:var(--g);line-height:1.5}
-.rule{width:48px;height:3px;border-radius:2px;background:var(--gold);margin:2px 0 16px}
-label{display:block;margin:14px 0 4px;font-weight:600;font-size:.93rem}
-input,select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff;color:var(--ink);transition:border-color .15s,box-shadow .15s}
-input:focus,select:focus{outline:0;border-color:var(--g2);box-shadow:0 0 0 3px rgba(20,107,53,.16)}
-button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.ltr{direction:ltr;text-align:left}
-.btn{width:100%;margin-top:18px;min-height:48px;padding:11px;border:0;border-radius:12px;background:var(--g);color:#fff;font:inherit;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:filter .15s,transform .1s}
-.btn:active{transform:scale(.98);filter:brightness(1.12)}
-.btn:disabled{opacity:.55;cursor:wait}
-.btn.g{background:#fff;color:var(--ink);border:1px solid var(--line);margin-top:8px}
-.hint{font-size:.92rem;color:var(--mute);margin-top:14px}
-a{color:var(--g);font-weight:600}
-.msg{margin-top:16px;padding:11px 14px;border-radius:12px;border:1px solid #E6C4C4;background:#FBEFEF;color:var(--err);display:none}
-.msg.on{display:block}
-.welcome,.ok{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:var(--sh)}
-.ok{display:none}
-.uid{direction:ltr;text-align:left;word-break:break-all;background:var(--bg);padding:10px;border-radius:10px;font-family:monospace;font-size:.9rem;margin:8px 0}
-.out{margin-top:16px;background:#fff;border:1px solid var(--g2);color:var(--g)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
-
-main{display:block;max-width:640px;margin:0 auto;padding:20px 16px;width:100%}
-h1{font-size:1.2rem}
-h2{font-size:1.2rem;font-weight:700;color:var(--g);margin:22px 0 10px;display:flex;align-items:center;gap:8px}
-h2::before{content:"";width:4px;height:20px;border-radius:2px;background:var(--gold)}
-.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:var(--sh)}
-.meta{color:var(--mute);font-size:.9rem}
-.ltr{direction:ltr;text-align:right;unicode-bidi:plaintext}
-.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
-.row select{width:auto;flex:1;min-width:120px;padding:9px 12px}
-.sc label{display:flex;align-items:center;gap:6px;margin:6px 0;font-weight:400}
-.row button{min-height:40px;padding:8px 18px;border:0;border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
-.yes{background:var(--g);color:#fff}
-.no{background:#fff;color:var(--err);border:1px solid #E6C4C4!important}
-button:disabled{opacity:.55}
-.empty{color:var(--mute);padding:14px 0;text-align:center}
-#deny{display:none;background:#fff;border:1px solid #E6C4C4;border-right:4px solid var(--err);border-radius:12px;padding:16px;margin:20px 16px}
+.page{padding-bottom:40px}
+.row select{margin-top:0;min-width:130px}
+.sc{margin-top:12px}
+.sc label{display:flex;align-items:center;gap:10px;margin:8px 0;font-weight:500;color:var(--ink)}
+.sc input{width:20px;min-height:20px;height:20px;margin:0;accent-color:var(--g)}
+.sc>div{font-size:.88rem;color:var(--mute);font-weight:700}
+#deny{display:none;background:var(--err-s);border:1px solid #EBC6C2;border-radius:var(--r);padding:16px;margin-top:8px}
 </style>
-<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0B4A22">
 </head>
 <body>
-<header><a href="app.html">‹ الحسابات والموافقات</a><img class="wm" src="wordmark-light.webp" alt="معهد التابعين" height="38"></header>
-<main>
+<header class="topbar">
+  <a class="iconbtn" href="app.html" aria-label="رجوع"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></a>
+  <h1>الحسابات والموافقات</h1>
+  <img class="wm" src="wordmark.webp" alt="معهد التابعين" width="80" height="42">
+</header>
+<main class="page">
   <div id="deny">هذه الصفحة للأدمن ومدير المعهد فقط. <a href="login.html">تسجيل الدخول</a></div>
   <div id="panel" style="display:none">
-    <h2>طلبات الحسابات الجديدة</h2><div id="pending"></div>
-    <h2>الحسابات المفعّلة</h2><div id="approved"></div>
+    <div class="sec"><h3>طلبات الحسابات الجديدة</h3></div><div id="pending"></div>
+    <div class="sec"><h3>الحسابات المفعّلة</h3></div><div id="approved"></div>
   </div>
 </main>
 <script type="module">
@@ -85,23 +53,30 @@ let me = null, sites = [{ id: "institute", name: "معهد التابعين" }];
 const grantable = () => Object.keys(ROLES).filter(k => k !== "admin" && (me.role === "admin" || k !== "manager"));
 
 function el(tag, text, cls) { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; }
+function empty(t) { return el("div", t, "empty"); }
 function roleSelect(cur) {
   const s = el("select");
   grantable().forEach(k => { const o = el("option", ROLES[k]); o.value = k; if (k === cur) o.selected = true; s.append(o); });
   return s;
 }
 function scopeBox(cur) {
-  const d = el("div", "", "sc meta"), cs = [];
+  const d = el("div", "", "sc"), cs = [];
   d.append(el("div", "النطاق (اختر واحدًا أو أكثر):"));
   sites.forEach(s => {
     const l = el("label"), c = document.createElement("input");
-    c.type = "checkbox"; c.value = s.id; c.checked = (cur || []).includes(s.id); c.style.cssText = "width:auto;margin-left:6px";
+    c.type = "checkbox"; c.value = s.id; c.checked = (cur || []).includes(s.id);
     cs.push(c); l.append(c, document.createTextNode(s.name)); d.append(l);
   });
   return { d, get: () => cs.filter(c => c.checked).map(c => c.value) };
 }
 function bind(sel, sc) { const f = () => sc.d.style.display = sel.value === "supervisor" ? "block" : "none"; sel.onchange = f; f(); }
-function card(d) { const c = el("div", "", "card"); c.append(el("b", d.name || "بدون اسم"), el("div", d.login || "", "meta ltr")); return c; }
+function card(d) {
+  const c = el("div", "", "card"), p = el("div", "", "person"), bd = el("div", "", "bd");
+  bd.append(el("b", d.name || "بدون اسم"), el("div", d.login || "", "meta ltr"));
+  p.append(el("div", ((d.name || "؟").trim()[0]) || "؟", "av"), bd); c.append(p);
+  return c;
+}
+function chips(...t) { const w = el("div", "", "chips"); t.forEach(x => w.append(el("span", x, "chip"))); return w; }
 async function change(id, data, btns) {
   btns.forEach(b => b.disabled = true);
   try { await updateDoc(doc(db, "users", id), data); await load(); }
@@ -112,11 +87,11 @@ function payload(sel, sc) { return { role: sel.value, scope: sel.value === "supe
 async function load() {
   const P = $("pending"), A = $("approved"); P.replaceChildren(); A.replaceChildren();
   const pend = await getDocs(query(collection(db, "users"), where("status", "==", "pending")));
-  if (pend.empty) P.append(el("p", "لا توجد طلبات جديدة.", "empty"));
+  if (pend.empty) P.append(empty("لا توجد طلبات جديدة."));
   pend.forEach(s => {
     const d = s.data(), c = card(d), sel = roleSelect(d.requestedRole), sc = scopeBox([]);
-    c.append(el("div", "النوع المطلوب: " + (ROLES[d.requestedRole] || "-"), "meta"), sc.d);
-    const row = el("div", "", "row"), ok = el("button", "موافقة", "yes"), no = el("button", "رفض", "no");
+    c.append(chips("النوع المطلوب: " + (ROLES[d.requestedRole] || "-")), sc.d);
+    const row = el("div", "", "row"), ok = el("button", "موافقة", "btn s"), no = el("button", "رفض", "btn s no");
     bind(sel, sc);
     ok.onclick = () => {
       const p = payload(sel, sc);
@@ -129,11 +104,11 @@ async function load() {
   const appr = await getDocs(query(collection(db, "users"), where("status", "==", "approved")));
   appr.forEach(s => {
     const d = s.data(), c = card(d);
-    c.append(el("div", "الصلاحية: " + (ROLES[d.role] || d.role) + (d.role === "supervisor" ? " — " + (d.scope || []).map(i => (sites.find(x => x.id === i) || {}).name || "؟").join("، ") : ""), "meta"));
+    c.append(chips(ROLES[d.role] || d.role, ...(d.role === "supervisor" ? (d.scope || []).map(i => (sites.find(x => x.id === i) || {}).name || "؟") : [])));
     const locked = s.id === me.uid || d.role === "admin" || (me.role === "manager" && d.role === "manager");
     if (!locked) {
       const sel = roleSelect(d.role), sc = scopeBox(d.scope); bind(sel, sc);
-      const row = el("div", "", "row"), sv = el("button", "حفظ", "yes"), st = el("button", "إيقاف", "no");
+      const row = el("div", "", "row"), sv = el("button", "حفظ", "btn s"), st = el("button", "إيقاف", "btn s no");
       sv.onclick = () => {
         const p = payload(sel, sc);
         if (p.role === "supervisor" && !p.scope.length) return alert("حدّد نطاق المشرف العام.");

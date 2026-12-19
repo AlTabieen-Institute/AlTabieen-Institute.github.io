@@ -2,54 +2,22 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A4A28">
 <title>طلب حساب | معهد التابعين</title>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-:root{--g:#0B4A22;--g2:#146B35;--g-soft:#E7F0E9;--gold:#B98A17;--gold-soft:#F7EFD7;--bg:#F6F5F0;--ink:#16221A;--mute:#5E6B62;--line:#E1E4DA;--err:#B03A3A;--sh:0 1px 2px rgba(11,74,34,.06),0 8px 24px rgba(11,74,34,.07)}
-*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-body{font-family:Cairo,Tahoma,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
-header{position:relative;background:linear-gradient(135deg,var(--g),var(--g2));color:#fff;padding:10px 18px;padding-top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;gap:12px;box-shadow:0 2px 12px rgba(11,74,34,.25)}
-header::after{content:"";position:absolute;inset:auto 0 0 0;height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
-header a{color:#fff;text-decoration:none;font-weight:600}
-.wm{height:38px;width:auto;margin-inline-start:auto}
-main{flex:1;display:flex;justify-content:center;padding:26px 16px 36px}
-.box{width:100%;max-width:440px}
-.hero-logo{display:block;width:170px;max-width:55%;height:auto;margin:0 auto 14px}
-h1{font-size:1.55rem;font-weight:700;color:var(--g);line-height:1.5}
-.rule{width:48px;height:3px;border-radius:2px;background:var(--gold);margin:2px 0 16px}
-label{display:block;margin:14px 0 4px;font-weight:600;font-size:.93rem}
-input,select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff;color:var(--ink);transition:border-color .15s,box-shadow .15s}
-input:focus,select:focus{outline:0;border-color:var(--g2);box-shadow:0 0 0 3px rgba(20,107,53,.16)}
-button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.ltr{direction:ltr;text-align:left}
-.btn{width:100%;margin-top:18px;min-height:48px;padding:11px;border:0;border-radius:12px;background:var(--g);color:#fff;font:inherit;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:filter .15s,transform .1s}
-.btn:active{transform:scale(.98);filter:brightness(1.12)}
-.btn:disabled{opacity:.55;cursor:wait}
-.btn.g{background:#fff;color:var(--ink);border:1px solid var(--line);margin-top:8px}
-.hint{font-size:.92rem;color:var(--mute);margin-top:14px}
-a{color:var(--g);font-weight:600}
-.msg{margin-top:16px;padding:11px 14px;border-radius:12px;border:1px solid #E6C4C4;background:#FBEFEF;color:var(--err);display:none}
-.msg.on{display:block}
-.welcome,.ok{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:var(--sh)}
-.ok{display:none}
-.uid{direction:ltr;text-align:left;word-break:break-all;background:var(--bg);padding:10px;border-radius:10px;font-family:monospace;font-size:.9rem;margin:8px 0}
-.out{margin-top:16px;background:#fff;border:1px solid var(--g2);color:var(--g)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
-
-#loginView,#form{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:var(--sh)}
-h1,.rule{text-align:center}.rule{margin-inline:auto}
-</style>
-<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0B4A22">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
+<div class="auth-hero"><img src="logo-light.webp" alt="معهد التابعين" width="148" height="178"></div>
+<div class="auth">
 
-<main>
-<div class="box">
-<img class="hero-logo" src="logo.webp" alt="معهد التابعين" width="170" height="205">
-  <form id="form">
+  <form class="auth-card" id="form">
     <h1>طلب حساب جديد</h1>
-    <div class="rule"></div>
+    <p class="sub">سيُفعَّل حسابك بعد موافقة إدارة المعهد</p>
 
     <label for="kind">نوع الحساب</label>
     <select id="kind">
@@ -69,18 +37,17 @@ h1,.rule{text-align:center}.rule{margin-inline:auto}
     <input id="pw" type="password" class="ltr" autocomplete="new-password" required>
 
     <button class="btn" id="send" type="submit">إرسال الطلب</button>
-    <p class="hint">لن يعمل الحساب إلا بعد موافقة إدارة المعهد.</p>
     <div class="msg" id="msg" role="alert"></div>
     <p class="hint" style="text-align:center">لديك حساب؟ <a href="login.html">تسجيل الدخول</a></p>
   </form>
 
-  <div class="ok" id="ok">
+  <section class="auth-card" id="ok" style="display:none">
     <h1>تم إرسال طلبك</h1>
-    <div class="rule"></div>
-    <p>سيراجعه مسؤول الموقع. بعد الموافقة ادخل من <a href="login.html">صفحة تسجيل الدخول</a>.</p>
-  </div>
+    <p class="sub">سيراجعه مسؤول الموقع. بعد الموافقة ادخل من صفحة تسجيل الدخول.</p>
+    <a class="btn" href="login.html">تسجيل الدخول</a>
+  </section>
+
 </div>
-</main>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
