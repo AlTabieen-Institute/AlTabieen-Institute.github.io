@@ -25,6 +25,8 @@ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F5F1E4">
 <title>معهد التابعين</title>
+<link rel="icon" href="logo.webp" type="image/webp">
+<link rel="apple-touch-icon" href="logo.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -76,7 +78,9 @@ nav button.on::after{background:var(--gold)}
 /* البطاقة الرئيسية */
 .hero{position:relative;overflow:hidden;border-radius:var(--r-l);padding:24px 22px;color:#fff;background:radial-gradient(90% 120% at 100% 0%,#1B8B53 0%,transparent 58%),linear-gradient(160deg,var(--g) 0%,var(--g-d) 100%);box-shadow:var(--sh2)}
 .hero::before{content:"";position:absolute;inset:0;background-image:var(--pat);-webkit-mask-image:linear-gradient(205deg,#000 0%,transparent 70%);mask-image:linear-gradient(205deg,#000 0%,transparent 70%)}
-.hero::after{content:"";position:absolute;left:-14px;bottom:-34px;width:120px;height:170px;background:var(--arch) center/contain no-repeat;pointer-events:none}
+.hero>.hero-logo{position:absolute;left:20px;bottom:18px;width:84px;height:auto}
+.wm{height:36px;width:auto;margin-inline-start:auto}
+.set-logo{display:block;margin:6px auto 20px;width:110px;height:auto}
 .hero>*{position:relative;z-index:1}
 .hero .kicker{color:var(--gold-l);font-size:.9rem;font-weight:500}
 .hero h2{font-size:1.8rem;margin:0 0 10px;color:#fff}
@@ -169,7 +173,7 @@ body.auth-page::before{content:"";position:absolute;inset:0;background-image:var
 </head>
 <body class="app">
 <div id="app" hidden>
-  <header><button id="back" hidden aria-label="رجوع">›</button><h1 id="title"></h1></header>
+  <header><button id="back" hidden aria-label="رجوع">›</button><h1 id="title"></h1><img class="wm" src="wordmark.webp" alt="معهد التابعين" width="68" height="36"></header>
   <main id="view"></main>
   <nav id="nav">
     <button data-t="home"><b><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></b>الرئيسية</button>
@@ -238,7 +242,7 @@ document.querySelectorAll("#nav button").forEach(b => b.onclick = () => go(b.dat
 
 /* ---------- الرئيسية / الخدمات / التنبيهات / الإعدادات ---------- */
 function viewHome(v) {
-  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, me.name), h("span", { class: "rolechip" }, ROLES[me.role])));
+  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, me.name), h("span", { class: "rolechip" }, ROLES[me.role]), h("img", { class: "hero-logo", src: "logo-light.webp", alt: "", width: "84", height: "101" })));
   v.append(h("div", { class: "sec" }, h("h3", {}, "وصول سريع")));
   const g = h("div", { class: "grid" });
   g.append(tile("calendar", "المواظبة", () => go("services", "attendance")));
@@ -262,6 +266,7 @@ function viewServices(v) {
 }
 function viewAlerts(v) { v.append(empty("لا توجد إشعارات حاليًا.")); }
 function viewSettings(v) {
+  v.append(h("img", { class: "set-logo", src: "logo.webp", alt: "معهد التابعين", width: "110", height: "132" }));
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
   if (mgr()) {
     v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "manage") }, "إدارة المساجد والحلقات"));
