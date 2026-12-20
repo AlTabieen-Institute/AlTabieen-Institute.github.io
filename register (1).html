@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<script>
+/* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
+   فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
+(function(){try{
+var K="tb_ver";
+fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
+  if(!j||!j.v)return;
+  var old=localStorage.getItem(K),nv=String(j.v);
+  if(old===nv)return;
+  var urls=[location.href.split("#")[0]];
+  [].forEach.call(document.querySelectorAll("link[rel=stylesheet][href],script[src]"),function(n){
+    var u=n.href||n.src;if(u.indexOf(location.origin)===0)urls.push(u);
+  });
+  var jobs=urls.map(function(u){return fetch(u,{cache:"reload"}).catch(function(){})});
+  if(window.caches)jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}).catch(function(){}));
+  if(navigator.serviceWorker)jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.update()}))}).catch(function(){}));
+  Promise.all(jobs).then(function(){localStorage.setItem(K,nv);location.reload()});
+}).catch(function(){});
+}catch(e){}})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B4F2A">
+<title>طلب حساب | معهد التابعين</title>
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css?v=2">
+</head>
+<body class="auth-page">
+<div class="auth">
+  <img class="crest" src="logo-light.webp" alt="معهد التابعين" width="116" height="140">
+
+  <form class="auth-card" id="form">
+    <h1>طلب حساب جديد</h1>
+    <p class="sub">سيُفعَّل حسابك بعد موافقة إدارة المعهد</p>
+
+    <label for="kind">نوع الحساب</label>
+    <select id="kind">
+      <option value="student">طالب / ولي أمر</option>
+      <option value="supervisor">مشرف عام</option>
+      <option value="halaqa">مشرف حلقة</option>
+      <option value="institute">مشرف معهد</option>
+    </select>
+
+    <label for="name">الاسم الكامل</label>
+    <input id="name" autocomplete="name" required>
+
+    <label for="login" id="loginLabel">اسم المستخدم (إنجليزي وأرقام)</label>
+    <input id="login" class="ltr" autocapitalize="none" spellcheck="false" required>
+
+    <label for="pw">كلمة المرور (8 أحرف على الأقل)</label>
+    <input id="pw" type="password" class="ltr" autocomplete="new-password" required>
+
+    <button class="btn" id="send" type="submit">إرسال الطلب</button>
+    <div class="msg" id="msg" role="alert"></div>
+    <p class="hint" style="text-align:center">لديك حساب؟ <a href="login.html">تسجيل الدخول</a></p>
+  </form>
+
+  <section class="auth-card" id="ok" style="display:none">
+    <h1>تم إرسال طلبك</h1>
+    <p class="sub">سيراجعه مسؤول الموقع. بعد الموافقة ادخل من صفحة تسجيل الدخول.</p>
+    <a class="btn" href="login.html">تسجيل الدخول</a>
+  </section>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
+  authDomain: "altabieen-institute.firebaseapp.com",
+  projectId: "altabieen-institute",
+  storageBucket: "altabieen-institute.firebasestorage.app",
+  messagingSenderId: "853824368666",
+  appId: "1:853824368666:web:71dfd0108864fb745ca1a3"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const STUDENT_DOMAIN = "students.altabieen.app";
+
+function msg(t){ $("msg").textContent = t || ""; $("msg").classList.toggle("on", !!t); }
+
+$("kind").onchange = () => {
+  const s = $("kind").value === "student";
+  $("loginLabel").textContent = s ? "اسم المستخدم (إنجليزي وأرقام)" : "البريد الإلكتروني";
+  $("login").type = s ? "text" : "email";
+  $("login").value = "";
+};
+
+$("form").onsubmit = async e => {
+  e.preventDefault(); msg("");
+  const kind = $("kind").value, name = $("name").value.trim();
+  let login = $("login").value.trim().toLowerCase(), pw = $("pw").value;
+  if (name.length < 3) return msg("اكتب الاسم الكامل.");
+  if (pw.length < 8) return msg("كلمة المرور يجب أن تكون 8 أحرف على الأقل.");
+  let email = login;
+  if (kind === "student") {
+    if (!/^[a-z0-9._-]{3,30}$/.test(login)) return msg("اسم المستخدم: 3 إلى 30 حرفًا إنجليزيًا أو أرقامًا بلا مسافات.");
+    email = login + "@" + STUDENT_DOMAIN;
+  }
+  $("send").disabled = true;
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, email, pw);
+    await setDoc(doc(db, "users", cred.user.uid), {
+      name, login, role: "none", requestedRole: kind, status: "pending", createdAt: serverTimestamp()
+    });
+    await signOut(auth);
+    $("form").style.display = "none";
+    $("ok").style.display = "block";
+  } catch (err) {
+    const c = err.code || "";
+    if (c.includes("email-already-in-use")) msg(kind === "student" ? "اسم المستخدم مستخدم. اختر اسمًا آخر." : "هذا البريد مسجّل مسبقًا.");
+    else if (c.includes("invalid-email")) msg("البريد الإلكتروني غير صحيح.");
+    else if (c.includes("weak-password")) msg("كلمة المرور ضعيفة.");
+    else msg("تعذر إرسال الطلب. حاول مرة أخرى.");
+    $("send").disabled = false;
+  }
+};
+</script>
+</body>
+</html>
