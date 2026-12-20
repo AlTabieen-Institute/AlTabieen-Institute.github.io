@@ -35,12 +35,13 @@ button:disabled{opacity:.6}
   <div id="panel" style="display:none">
     <h2>طلبات الحسابات الجديدة</h2><div id="pending"></div>
     <h2>الحسابات المفعّلة</h2><div id="approved"></div>
+    <h2>الموافقون على طلبات إضافة الطلاب</h2><div id="approvers"></div>
   </div>
 </main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, updateDoc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocs, updateDoc, setDoc, deleteDoc, writeBatch, collection, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
@@ -82,6 +83,18 @@ async function change(id, data, btns) {
 }
 function payload(sel, sc) { return { role: sel.value, scope: sel.value === "supervisor" ? sc.get() : [] }; }
 
+async function relink(newId, login) {
+  try {
+    const olds = (await getDocs(query(collection(db, "users"), where("login", "==", login)))).docs.filter(x => x.id !== newId && x.data().status === "approved");
+    for (const o of olds) {
+      for (const col of ["students", "attendance"]) {
+        const rs = await getDocs(query(collection(db, col), where("ownerUid", "==", o.id)));
+        for (let i = 0; i < rs.docs.length; i += 400) { const b = writeBatch(db); rs.docs.slice(i, i + 400).forEach(r => b.update(r.ref, { ownerUid: newId })); await b.commit(); }
+      }
+      await deleteDoc(o.ref);
+    }
+  } catch (e) {}
+}
 async function load() {
   const P = $("pending"), A = $("approved"); P.replaceChildren(); A.replaceChildren();
   const pend = await getDocs(query(collection(db, "users"), where("status", "==", "pending")));
@@ -91,10 +104,11 @@ async function load() {
     c.append(d.requestedRole ? el("div", "النوع المطلوب: " + (ROLES[d.requestedRole] || "-"), "meta") : "", sc.d);
     const row = el("div", "", "row"), ok = el("button", "موافقة", "yes"), no = el("button", "رفض", "no");
     bind(sel, sc);
-    ok.onclick = () => {
+    ok.onclick = async () => {
       const p = payload(sel, sc);
       if (!p.role) return alert("اختر الصلاحية أولًا.");
       if (p.role === "supervisor" && !p.scope.length) return alert("حدّد نطاق المشرف العام.");
+      if (me.role === "admin" && d.login) await relink(s.id, d.login);
       change(s.id, { ...p, status: "approved" }, [ok, no]);
     };
     no.onclick = () => { if (confirm("رفض هذا الطلب؟")) change(s.id, { role: "none", status: "rejected" }, [ok, no]); };
@@ -105,6 +119,12 @@ async function load() {
     const d = s.data(), c = card(d);
     c.append(el("div", "الصلاحية: " + (ROLES[d.role] || d.role) + (d.role === "supervisor" ? " — " + (d.scope || []).map(i => (sites.find(x => x.id === i) || {}).name || "؟").join("، ") : ""), "meta"));
     const locked = s.id === me.uid || d.role === "admin" || (me.role === "manager" && d.role === "manager");
+    if ((d.login || "").includes("@") && s.id !== me.uid) {
+      const rb = el("button", "إرسال رابط إعادة تعيين كلمة المرور");
+      rb.style.cssText = "margin-top:8px;padding:8px 14px;border:0;border-radius:6px;background:#123B35;color:#fff;font:inherit;cursor:pointer";
+      rb.onclick = async () => { rb.disabled = true; try { await sendPasswordResetEmail(auth, d.login); alert("أُرسل الرابط إلى " + d.login); } catch (e) { alert("تعذر الإرسال."); } rb.disabled = false; };
+      c.append(rb);
+    }
     if (!locked) {
       const sel = roleSelect(d.role), sc = scopeBox(d.scope); bind(sel, sc);
       const row = el("div", "", "row"), sv = el("button", "حفظ", "yes"), st = el("button", "إيقاف", "no");
@@ -116,8 +136,40 @@ async function load() {
       };
       st.onclick = () => { if (confirm("إيقاف هذا الحساب؟")) change(s.id, { role: "none", status: "suspended", scope: [] }, [sv, st]); };
       row.append(sel, sv, st); c.append(sc.d, row);
+      if (["supervisor", "halaqa", "institute"].includes(d.role)) {
+        const l = el("label"), cb = el("input");
+        l.style.cssText = "display:block;margin-top:8px;font-weight:400"; cb.type = "checkbox"; cb.checked = !!d.canReports; cb.style.cssText = "width:auto;margin-left:6px";
+        cb.onchange = async () => { try { await updateDoc(doc(db, "users", s.id), { canReports: cb.checked }); } catch (e) { alert("تعذر الحفظ."); cb.checked = !cb.checked; } };
+        l.append(cb, "صلاحية التقارير"); c.append(l);
+      }
     }
     A.append(c);
+  });
+}
+
+async function loadApprovers() {
+  const box = $("approvers"); box.replaceChildren();
+  const cfg = {}; (await getDocs(collection(db, "approvers"))).forEach(d => cfg[d.id] = d.data());
+  const sups = (await getDocs(query(collection(db, "users"), where("role", "==", "supervisor")))).docs.map(d => ({ id: d.id, ...d.data() }));
+  sites.forEach(site => {
+    const c = el("div", "", "card"), cur = cfg[site.id] || { mode: "none" };
+    c.append(el("b", site.name));
+    const mode = el("select");
+    [["none", "المدير والأدمن فقط"], ["scope", "المشرف العام في النطاق"], ["user", "مشرف عام محدد"]].forEach(([k, l]) => { const o = el("option", l); o.value = k; if (k === cur.mode) o.selected = true; mode.append(o); });
+    const who = el("select"), cand = sups.filter(s => (s.scope || []).includes(site.id));
+    if (!cand.length) { const o = el("option", "لا يوجد مشرف عام في هذا النطاق"); o.value = ""; who.append(o); }
+    cand.forEach(s => { const o = el("option", s.name); o.value = s.id; if (s.id === cur.uid) o.selected = true; who.append(o); });
+    const upd = () => who.style.display = mode.value === "user" ? "block" : "none"; mode.onchange = upd; upd();
+    const sv = el("button", "حفظ");
+    sv.style.cssText = "margin-top:8px;padding:8px 14px;border:0;border-radius:6px;background:#123B35;color:#fff;font:inherit;cursor:pointer";
+    sv.onclick = async () => {
+      if (mode.value === "user" && !who.value) return alert("اختر المشرف.");
+      sv.disabled = true;
+      try { await setDoc(doc(db, "approvers", site.id), { mode: mode.value, uid: mode.value === "user" ? who.value : "", name: mode.value === "user" ? who.options[who.selectedIndex].text : "" }); alert("تم الحفظ"); }
+      catch (e) { alert("تعذر الحفظ."); }
+      sv.disabled = false;
+    };
+    c.append(mode, who, sv); box.append(c);
   });
 }
 
@@ -130,6 +182,7 @@ onAuthStateChanged(auth, async user => {
     (await getDocs(collection(db, "mosques"))).forEach(d => sites.push({ id: d.id, name: d.data().name }));
     $("panel").style.display = "block";
     await load();
+    await loadApprovers();
   } catch (e) { $("deny").style.display = "block"; }
 });
 </script>

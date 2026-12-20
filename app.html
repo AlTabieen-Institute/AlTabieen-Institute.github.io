@@ -65,8 +65,8 @@ nav button{position:relative}#bdg{position:absolute;top:2px;right:28%;background
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
@@ -81,9 +81,9 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات" };
+const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير" };
 const SV = [["quran","📖","قرآني"],["follow","🔍","المتابعة"],["attendance","🗓","المواظبة"],["reports","📊","التقارير"],["maqraa","🕌","المقرأة"],["exams","📝","الاختبارات"],["plans","🎯","الخطط"],["top","🏆","المتميزون"],["halaqat","👥","الحلقات"],["students","🎓","الطلاب"],["library","📚","المكتبة"]];
-const READY = ["attendance", "halaqat", "students"];
+const READY = ["attendance", "halaqat", "students", "reports"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
 const staff = () => ["admin", "manager", "supervisor"].includes(me.role);
 const mgr = () => ["admin", "manager"].includes(me.role);
@@ -112,7 +112,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, backup: viewBackup, reports: viewReports })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => go(tab === "settings" ? "settings" : "services");
@@ -135,6 +135,7 @@ function viewServices(v) {
   }
   const g = h("div", { class: "grid" });
   SV.forEach(([id, ic, lb]) => {
+    if (id === "reports" && !(mgr() || me.reports)) return;
     if ((me.role === "student" && ["halaqat", "students"].includes(id)) || (world === "institute" && id === "halaqat")) return;
     const ok = READY.includes(id);
     g.append(tile(ic, lb, () => ok ? go("services", id) : toast("قريبًا بإذن الله"), !ok));
@@ -142,15 +143,61 @@ function viewServices(v) {
   v.append(g);
 }
 const RQ = () => collection(db, "requests");
+async function addStudent(d) {
+  const cref = doc(db, "counters", d.world === "institute" ? "institute" : "halaqa"), sref = doc(collection(db, "students"));
+  await runTransaction(db, async t => {
+    const n = ((await t.get(cref)).data() || { n: 0 }).n + 1;
+    t.set(cref, { n });
+    t.set(sref, { ...d, no: n });
+  });
+}
+const fmtNo = s => s.no ? (s.world === "institute" ? "م-" : "ح-") + String(s.no).padStart(4, "0") : "";
+async function viewReports(v) {
+  if (!(mgr() || me.reports)) return v.append(empty("لا تملك صلاحية التقارير."));
+  const t2 = today(), from = h("input", { type: "date", value: t2.slice(0, 8) + "01" }), to = h("input", { type: "date", value: t2 });
+  const out = h("div"), btn = h("button", { class: "btn", style: "width:100%;margin-top:10px" }, "عرض التقرير");
+  v.append(h("div", { class: "card" }, h("b", {}, "تقرير المواظبة — " + (world === "institute" ? "المعهد" : "الحلقات")), h("div", { class: "row" }, h("label", {}, "من", from), h("label", {}, "إلى", to)), btn), out);
+  const run = async () => {
+    out.replaceChildren(empty("جارٍ التحميل…"));
+    try {
+      const studs = await loadStudents(), c = collection(db, "attendance"), A = from.value, B = to.value;
+      const qs = me.role === "halaqa" ? [query(c, where("halaqaUid", "==", me.uid))] : me.role === "institute" ? [query(c, where("siteId", "==", "institute"))] : me.role === "supervisor" ? sites().map(s => query(c, where("siteId", "==", s))) : [query(c, where("date", ">=", A), where("date", "<=", B))];
+      const recs = (await Promise.all(qs.map(q => getDocs(q)))).flatMap(r => r.docs).map(x => x.data()).filter(x => x.date >= A && x.date <= B && (x.world || "halaqa") === world);
+      const by = {};
+      recs.forEach(x => { (by[x.studentId] = by[x.studentId] || { present: 0, absent: 0, late: 0, excused: 0 })[x.status]++; });
+      const rows = studs.map(s => { const k = by[s.id] || { present: 0, absent: 0, late: 0, excused: 0 }, tot = k.present + k.absent + k.late + k.excused; return { s, ...k, pct: tot ? Math.round((k.present + k.late) * 100 / tot) : null }; }).sort((x, y) => (x.pct == null ? 101 : x.pct) - (y.pct == null ? 101 : y.pct));
+      out.replaceChildren();
+      const T = rows.reduce((t, r) => ({ p: t.p + r.present, a: t.a + r.absent, l: t.l + r.late, e: t.e + r.excused }), { p: 0, a: 0, l: 0, e: 0 });
+      out.append(h("div", { class: "sum" }, "الطلاب: " + rows.length + " · حاضر " + T.p + " · غائب " + T.a + " · متأخر " + T.l + " · متعذر " + T.e));
+      if (!rows.length) return out.append(empty("لا يوجد طلاب."));
+      rows.forEach(r => out.append(h("div", { class: "card between" },
+        h("div", {}, h("b", {}, r.s.name), h("div", { class: "meta" }, r.s.world === "institute" ? "المعهد" : (r.s.mosqueName || "") + " — " + (r.s.halaqaName || ""))),
+        h("div", { class: "meta", style: "text-align:left" }, h("b", {}, r.pct == null ? "—" : r.pct + "%"), h("div", {}, "ح" + r.present + " غ" + r.absent + " ت" + r.late + " ع" + r.excused)))));
+      out.append(h("button", { class: "btn o", style: "width:100%;margin-top:10px", onclick: () => {
+        const q = x => '"' + String(x == null ? "" : x).replace(/"/g, '""') + '"';
+        const lines = [["الاسم", "الرقم", "المسجد", "الحلقة", "حاضر", "غائب", "متأخر", "متعذر", "نسبة الحضور"], ...rows.map(r => [r.s.name, mgr() ? fmtNo(r.s) : "", r.s.mosqueName || "", r.s.halaqaName || "", r.present, r.absent, r.late, r.excused, r.pct == null ? "" : r.pct + "%"])];
+        const l = h("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.map(x => x.map(q).join(",")).join("\n")], { type: "text/csv" })), download: "attendance-" + A + "_" + B + ".csv" });
+        document.body.append(l); l.click(); l.remove();
+      } }, "تنزيل CSV"));
+    } catch (e) { out.replaceChildren(empty("تعذر تحميل التقرير.")); }
+  };
+  btn.onclick = run; run();
+}
+async function approveSites() {
+  const cfg = {};
+  try { (await getDocs(collection(db, "approvers"))).forEach(d => cfg[d.id] = d.data()); } catch (e) {}
+  return sites().filter(s => cfg[s] && (cfg[s].mode === "scope" || (cfg[s].mode === "user" && cfg[s].uid === me.uid)));
+}
 async function pendingForMe() {
   if (mgr()) return (await getDocs(query(RQ(), where("status", "==", "pending")))).docs;
-  if (me.role === "supervisor") return (await Promise.all(sites().map(s => getDocs(query(RQ(), where("siteId", "==", s), where("status", "==", "pending")))))).flatMap(r => r.docs);
+  if (me.role === "supervisor") return (await Promise.all((await approveSites()).map(s => getDocs(query(RQ(), where("siteId", "==", s), where("status", "==", "pending")))))).flatMap(r => r.docs);
   return [];
 }
+async function pendingAccounts() { return (await getDocs(query(collection(db, "users"), where("status", "==", "pending")))).docs; }
 async function badge() {
   let n = 0;
   try {
-    if (mgr() || me.role === "supervisor") n = (await pendingForMe()).length;
+    if (mgr() || me.role === "supervisor") n = (await pendingForMe()).length + (mgr() ? (await pendingAccounts()).length : 0);
     else if (canReq()) n = (await getDocs(query(RQ(), where("requesterUid", "==", me.uid), where("seen", "==", false)))).docs.filter(d => d.data().status !== "pending").length;
   } catch (e) {}
   $("bdg").textContent = n; $("bdg").hidden = !n;
@@ -158,10 +205,12 @@ async function badge() {
 async function myPending(box) {
   try {
     (await getDocs(query(RQ(), where("requesterUid", "==", me.uid)))).docs.filter(d => d.data().status === "pending")
-      .forEach(d => box.append(h("div", { class: "card between" }, h("b", {}, d.data().data.name), h("span", { class: "pill wa" }, "قيد الموافقة"))));
+      .forEach(d => box.append(h("div", { class: "card between" }, h("b", {}, rqTitle(d.data())), h("span", { class: "pill wa" }, "قيد الموافقة"))));
   } catch (e) {}
 }
 function reqCard(d) {
+  if (d.data().type === "transfer") return reqCardTransfer(d);
+  if (d.data().type === "birth") return reqCardBirth(d);
   const x = d.data(), s = x.data;
   const c = h("div", { class: "card" }, h("b", {}, "طلب إضافة طالب: " + s.name),
     h("div", { class: "meta" }, "من: " + x.requesterName + " · " + (x.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + (s.halaqaName || ""))),
@@ -170,7 +219,7 @@ function reqCard(d) {
   ok.onclick = async () => {
     ok.disabled = no.disabled = true;
     try {
-      await addDoc(collection(db, "students"), { ...s, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      await addStudent({ ...s, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
       await updateDoc(d.ref, { status: "approved", decidedBy: me.uid, decidedAt: serverTimestamp() });
       toast("تمت الموافقة"); render();
     } catch (e) { toast("تعذر التنفيذ."); ok.disabled = no.disabled = false; }
@@ -184,15 +233,77 @@ function reqCard(d) {
   c.append(h("div", { class: "row" }, ok, no));
   return c;
 }
+const rqTitle = x => x.type === "transfer" ? "نقل: " + x.studentName : x.type === "birth" ? "تعديل ميلاد: " + x.studentName : "إضافة الطالب: " + x.data.name;
+async function reqBirth(s) {
+  const b = prompt("تاريخ الميلاد الجديد (مثال 2014-05-30)");
+  if (b === null) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.trim())) return toast("اكتب التاريخ بالشكل 2014-05-30.");
+  try { await addDoc(RQ(), { type: "birth", status: "pending", studentId: s.id, studentName: s.name, birth: b.trim(), siteId: s.siteId, world: s.world || "halaqa", requesterUid: me.uid, requesterName: me.name, seen: false, createdAt: serverTimestamp() }); toast("طلبك قيد الموافقة"); }
+  catch (e) { toast("تعذر إرسال الطلب."); }
+}
+async function reqTransfer(s, v) {
+  let hs;
+  try { hs = (await getDocs(collection(db, "halaqat"))).docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.suspended && x.id !== s.halaqaId); } catch (e) { return toast("تعذر تحميل الحلقات."); }
+  if (!hs.length) return toast("لا توجد حلقات أخرى.");
+  const sel = h("select", {}, h("option", { value: "" }, "— اختر الحلقة الجديدة —"), ...hs.map(x => h("option", { value: x.id }, (x.mosqueName || "") + " — " + x.name)));
+  const ok = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "إرسال طلب النقل");
+  v.replaceChildren(h("div", { class: "card" }, h("b", {}, "نقل الطالب: " + s.name), h("div", { class: "meta" }, "من: " + (s.mosqueName || "") + " — " + (s.halaqaName || "")), h("label", {}, "إلى", sel),
+    h("div", { class: "meta" }, "النقل إلى مسجد آخر يوافق عليه المدير أو الأدمن فقط."), ok,
+    h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: () => go("services", "students") }, "إلغاء")));
+  ok.onclick = async () => {
+    const t = hs.find(x => x.id === sel.value); if (!t) return toast("اختر الحلقة.");
+    ok.disabled = true;
+    try {
+      await addDoc(RQ(), { type: "transfer", status: "pending", studentId: s.id, studentName: s.name, from: s.halaqaName || "", to: { halaqaId: t.id, halaqaName: t.name, halaqaUid: t.teacherUid || "", mosqueId: t.mosqueId, mosqueName: t.mosqueName }, cross: t.mosqueId !== s.mosqueId, siteId: s.siteId, world: "halaqa", requesterUid: me.uid, requesterName: me.name, seen: false, createdAt: serverTimestamp() });
+      toast("طلبك قيد الموافقة"); go("services", "students");
+    } catch (e) { toast("تعذر إرسال الطلب."); ok.disabled = false; }
+  };
+}
+async function rejectReq(d, btns) {
+  const r = prompt("سبب الرفض (اختياري)"); if (r === null) return;
+  btns.forEach(b => b.disabled = true);
+  try { await updateDoc(d.ref, { status: "rejected", reason: r.trim(), decidedBy: me.uid, decidedAt: serverTimestamp() }); toast("تم الرفض"); render(); }
+  catch (e) { toast("تعذر التنفيذ."); btns.forEach(b => b.disabled = false); }
+}
+function applyCard(d, title, lines, apply, blocked) {
+  const x = d.data(), c = h("div", { class: "card" }, h("b", {}, title), ...lines.map(l => h("div", { class: "meta" }, l)));
+  const ok = h("button", { class: "btn s" }, "موافقة"), no = h("button", { class: "btn s no" }, "رفض");
+  if (blocked) ok.disabled = true;
+  ok.onclick = async () => {
+    ok.disabled = no.disabled = true;
+    try { await apply(x); await updateDoc(d.ref, { status: "approved", decidedBy: me.uid, decidedAt: serverTimestamp() }); toast("تمت الموافقة"); render(); }
+    catch (e) { toast("تعذر التنفيذ."); ok.disabled = blocked; no.disabled = false; }
+  };
+  no.onclick = () => rejectReq(d, [ok, no]);
+  c.append(h("div", { class: "row" }, ok, no));
+  return c;
+}
+function reqCardTransfer(d) {
+  const x = d.data();
+  return applyCard(d, "طلب نقل: " + x.studentName,
+    ["من: " + x.from + " ← إلى: " + x.to.mosqueName + " — " + x.to.halaqaName, "مقدّم الطلب: " + x.requesterName + (x.cross ? " · مسجد آخر (للمدير والأدمن فقط)" : "")],
+    r => updateDoc(doc(db, "students", r.studentId), { ...r.to, siteId: r.to.mosqueId, updatedAt: serverTimestamp() }), x.cross && !mgr());
+}
+function reqCardBirth(d) {
+  const x = d.data();
+  return applyCard(d, "طلب تعديل تاريخ الميلاد: " + x.studentName, ["التاريخ الجديد: " + x.birth, "مقدّم الطلب: " + x.requesterName],
+    r => updateDoc(doc(db, "students", r.studentId), { birth: r.birth, updatedAt: serverTimestamp() }), false);
+}
 async function viewAlerts(v) {
   const wrap = h("div"); v.append(wrap);
   try {
+    if (mgr()) {
+      const ac = await pendingAccounts();
+      if (ac.length) wrap.append(h("div", { class: "card" }, h("b", {}, "حسابات تنتظر الموافقة: " + ac.length),
+        h("div", { class: "meta" }, ac.slice(0, 5).map(d => d.data().name).join("، ") + (ac.length > 5 ? "…" : "")),
+        h("div", { class: "row" }, h("a", { class: "btn s", href: "admin.html", style: "text-decoration:none;text-align:center" }, "مراجعة الطلبات"))));
+    }
     (await pendingForMe()).forEach(d => wrap.append(reqCard(d)));
     if (canReq()) {
       const mine = (await getDocs(query(RQ(), where("requesterUid", "==", me.uid)))).docs.sort((p, q) => ((q.data().createdAt || {}).seconds || 0) - ((p.data().createdAt || {}).seconds || 0));
       mine.forEach(d => {
         const x = d.data(), st = x.status;
-        wrap.append(h("div", { class: "card between" }, h("div", {}, h("b", {}, "إضافة الطالب: " + x.data.name), h("div", { class: "meta" }, st === "rejected" && x.reason ? "سبب الرفض: " + x.reason : "")),
+        wrap.append(h("div", { class: "card between" }, h("div", {}, h("b", {}, rqTitle(x)), h("div", { class: "meta" }, st === "rejected" && x.reason ? "سبب الرفض: " + x.reason : "")),
           h("span", { class: "pill " + (st === "approved" ? "ok" : st === "rejected" ? "no" : "wa") }, st === "approved" ? "تمت الموافقة" : st === "rejected" ? "مرفوض" : "قيد الموافقة")));
         if (st !== "pending" && !x.seen) updateDoc(d.ref, { seen: true }).then(badge).catch(() => {});
       });
@@ -200,7 +311,7 @@ async function viewAlerts(v) {
     if (!wrap.children.length) wrap.append(empty("لا توجد إشعارات حاليًا."));
   } catch (e) { wrap.append(empty("تعذر تحميل الإشعارات.")); }
 }
-const COLS = ["users", "mosques", "halaqat", "students", "attendance", "requests"];
+const COLS = ["users", "mosques", "halaqat", "students", "counters", "attendance", "requests"];
 async function backup() {
   const out = { app: "altabieen", at: new Date().toISOString(), data: {} };
   for (const c of COLS) out.data[c] = (await getDocs(collection(db, c))).docs.map(d => ({ id: d.id, ...d.data() }));
@@ -208,16 +319,71 @@ async function backup() {
   const a = h("a", { href: URL.createObjectURL(new Blob([json], { type: "application/json" })), download: "altabieen-backup-" + today() + ".json" });
   document.body.append(a); a.click(); a.remove();
 }
-async function restore(file) {
-  const j = JSON.parse(await file.text(), (k, v) => v && typeof v === "object" && "__ts" in v ? Timestamp.fromMillis(v.__ts) : v);
-  if (j.app !== "altabieen" || !j.data) throw new Error("bad file");
-  let b = writeBatch(db), n = 0, total = 0;
-  for (const c of COLS) for (const { id, ...d } of (j.data[c] || [])) {
-    b.set(doc(db, c, id), d); total++;
-    if (++n === 400) { await b.commit(); b = writeBatch(db); n = 0; }
+const CATS = [
+  ["accounts", "الحسابات والصلاحيات", ["users"]],
+  ["places", "المساجد والحلقات", ["mosques", "halaqat"]],
+  ["students", "الطلاب", ["students", "counters"]],
+  ["attendance", "المواظبة", ["attendance"]],
+  ["requests", "طلبات الموافقة", ["requests"]]
+];
+function pickOps(j, picks, from, to) {
+  const ops = [];
+  for (const cat of picks) for (const c of CATS.find(x => x[0] === cat)[2]) for (const { id, ...d } of (j.data[c] || [])) {
+    if (c === "attendance" && ((from && d.date < from) || (to && d.date > to))) continue;
+    ops.push([c, id, d]);
   }
-  if (n) await b.commit();
-  return total;
+  return ops;
+}
+async function writeOps(ops) {
+  for (let i = 0; i < ops.length; i += 400) {
+    const b = writeBatch(db);
+    ops.slice(i, i + 400).forEach(([c, id, d]) => b.set(doc(db, c, id), d));
+    await b.commit();
+  }
+}
+function viewBackup(v) {
+  if (!mgr()) return;
+  v.append(h("div", { class: "card" }, h("b", {}, "تنزيل نسخة احتياطية"),
+    h("div", { class: "meta" }, "تحوي: الحسابات (الاسم والبريد أو اسم المستخدم والصلاحية والنطاق، بلا كلمات المرور)، والمساجد والحلقات، والطلاب بكل بياناتهم وجوالاتهم، والمواظبة، وطلبات الموافقة."),
+    h("div", { class: "meta" }, "فيها بيانات أطفال، فاحفظها في مكان آمن."),
+    h("button", { class: "btn", style: "width:100%;margin-top:12px", onclick: async e => {
+      e.target.disabled = true;
+      try { await backup(); toast("تم تنزيل النسخة الاحتياطية"); } catch (err) { toast("تعذر إنشاء النسخة."); }
+      e.target.disabled = false;
+    } }, "تنزيل نسخة احتياطية")));
+  if (me.role !== "admin") return v.append(h("p", { class: "empty" }, "استعادة النسخ للأدمن فقط."));
+  const box = h("div"), fi = h("input", { type: "file", accept: ".json" }); fi.hidden = true;
+  fi.onchange = async () => {
+    const f = fi.files[0]; if (!f) return;
+    box.replaceChildren();
+    let j;
+    try { j = JSON.parse(await f.text(), (k, x) => x && typeof x === "object" && "__ts" in x ? Timestamp.fromMillis(x.__ts) : x); } catch (e) { fi.value = ""; return toast("الملف غير صالح."); }
+    if (j.app !== "altabieen" || !j.data) { fi.value = ""; return toast("ليست نسخة احتياطية لهذا الموقع."); }
+    const cbs = CATS.map(([k, label, cols]) => {
+      const n = cols.reduce((t, c) => t + (j.data[c] || []).length, 0);
+      const i = h("input", { type: "checkbox", style: "width:auto;margin-left:8px" }); i.checked = true;
+      return [k, i, h("label", { style: "display:block;font-weight:400" }, i, label + " (" + n + ")")];
+    });
+    const df = h("input", { type: "date" }), dt = h("input", { type: "date" });
+    const run = h("button", { class: "btn no", style: "width:100%;margin-top:12px" }, "استعادة المحدد");
+    run.onclick = async () => {
+      const picks = cbs.filter(([, i]) => i.checked).map(([k]) => k);
+      if (!picks.length) return toast("اختر ما تريد استعادته.");
+      const ops = pickOps(j, picks, df.value, dt.value);
+      if (!ops.length) return toast("لا توجد سجلات مطابقة.");
+      if (prompt("سيُستعاد " + ops.length + " سجلًا فوق السجلات المطابقة. للتأكيد اكتب: استعادة") !== "استعادة") return;
+      run.disabled = true;
+      try { await writeOps(ops); toast("تمت استعادة " + ops.length + " سجلًا"); } catch (e) { toast("تعذرت الاستعادة."); }
+      run.disabled = false;
+    };
+    box.append(h("div", { class: "card" }, h("b", {}, "نسخة بتاريخ " + (j.at || "").slice(0, 10)),
+      h("div", { class: "meta" }, "اختر ما تستعيده:"), ...cbs.map(x => x[2]),
+      h("div", { class: "meta", style: "margin-top:10px" }, "فترة المواظبة (اختياري):"),
+      h("div", { class: "row" }, h("label", {}, "من", df), h("label", {}, "إلى", dt)), run));
+  };
+  v.append(h("div", { class: "card" }, h("b", {}, "استعادة نسخة احتياطية (للأدمن فقط)"),
+    h("div", { class: "meta" }, "تُكتب السجلات المختارة فوق المطابقة لها، ولا يُحذف شيء. ولا تُنشأ بها حسابات دخول جديدة."),
+    fi, h("button", { class: "btn o", style: "width:100%;margin-top:12px", onclick: () => fi.click() }, "اختيار ملف النسخة")), box);
 }
 function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
@@ -225,20 +391,19 @@ function viewSettings(v) {
     v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "manage") }, "إدارة المساجد والحلقات"));
     v.append(h("a", { class: "btn", href: "admin.html", style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
   }
-  if (mgr()) v.append(h("button", { class: "btn o", style: "width:100%;margin-bottom:10px", onclick: async e => {
-    e.target.disabled = true;
-    try { await backup(); toast("تم تنزيل النسخة الاحتياطية"); } catch (err) { toast("تعذر إنشاء النسخة."); }
-    e.target.disabled = false;
-  } }, "أخذ نسخة احتياطية"));
-  if (me.role === "admin") {
-    const fi = h("input", { type: "file", accept: ".json" }); fi.hidden = true;
-    fi.onchange = async () => {
-      const f = fi.files[0]; if (!f) return;
-      if (!confirm("ستُكتب بيانات النسخة فوق السجلات التي لها نفس المعرّفات. متابعة؟")) { fi.value = ""; return; }
-      try { toast("تمت استعادة " + await restore(f) + " سجلًا"); } catch (err) { toast("ملف غير صالح أو تعذرت الاستعادة."); }
-      fi.value = "";
+  if (mgr()) v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "backup") }, "النسخ الاحتياطي"));
+  const u = auth.currentUser;
+  if (u && u.providerData.some(p => p.providerId === "password")) {
+    const cur = h("input", { type: "password", autocomplete: "current-password" }), nw = h("input", { type: "password", autocomplete: "new-password" });
+    const sv = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "تغيير كلمة المرور");
+    sv.onclick = async () => {
+      if (nw.value.length < 8) return toast("كلمة المرور الجديدة 8 أحرف على الأقل.");
+      sv.disabled = true;
+      try { await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, cur.value)); await updatePassword(u, nw.value); cur.value = nw.value = ""; toast("تم تغيير كلمة المرور"); }
+      catch (e) { toast("كلمة المرور الحالية غير صحيحة."); }
+      sv.disabled = false;
     };
-    v.append(fi, h("button", { class: "btn no", style: "width:100%;margin-bottom:10px", onclick: () => fi.click() }, "استعادة نسخة احتياطية"));
+    v.append(h("div", { class: "card" }, h("b", {}, "تغيير كلمة المرور"), h("label", {}, "الحالية", cur), h("label", {}, "الجديدة", nw), sv));
   }
   v.append(h("button", { class: "btn o", style: "width:100%", onclick: () => signOut(auth) }, "تسجيل الخروج"));
 }
@@ -273,7 +438,7 @@ async function viewStudents(v) {
   const draw = () => {
     list.replaceChildren();
     const t = np(q.value.trim());
-    const r = all.filter(s => !t || (s.name || "").includes(t) || (s.gphone || "").includes(t) || (s.phone || "").includes(t));
+    const r = all.filter(s => !t || (s.name || "").includes(t) || (s.gphone || "").includes(t) || (s.phone || "").includes(t) || (mgr() && s.no && (fmtNo(s).includes(t) || String(s.no) === t)));
     if (!r.length) list.append(empty("لا يوجد طلاب."));
     r.forEach(s => list.append(stuCard(s, v)));
   };
@@ -285,6 +450,7 @@ function stuCard(s, v) {
     h("div", {}, "ولي الأمر: " + (s.guardian || "-") + " — ", tel(s.gphone)),
     h("div", {}, "جوال الطالب: ", tel(s.phone)));
   if (s.birth) c.append(h("div", { class: "meta" }, "تاريخ الميلاد: " + s.birth));
+  if (mgr() && s.no) c.append(h("div", { class: "meta" }, "الرقم التسلسلي: " + fmtNo(s)));
   if (s.notes) c.append(h("div", { class: "meta" }, "ملاحظات: " + s.notes));
   if (staff()) {
     const r = h("div", { class: "row" }, h("button", { class: "btn s", onclick: () => studentForm(v, s) }, "تعديل"));
@@ -293,11 +459,19 @@ function stuCard(s, v) {
       try { await deleteDoc(doc(db, "students", s.id)); toast("تم الحذف"); go("services", "students"); } catch (e) { toast("تعذر الحذف."); }
     } }, "حذف"));
     c.append(r);
+  } else {
+    const r = h("div", { class: "row" }, h("button", { class: "btn s", onclick: () => studentForm(v, s) }, "تعديل"));
+    if (canReq()) {
+      r.append(h("button", { class: "btn s o", onclick: () => reqBirth(s) }, "طلب تعديل الميلاد"));
+      if (me.role === "halaqa") r.append(h("button", { class: "btn s o", onclick: () => reqTransfer(s, v) }, "طلب نقل"));
+    }
+    c.append(r);
   }
   return c;
 }
 async function studentForm(v, s) {
   v.replaceChildren(); s = s || {};
+  const canAp = mgr() || (await approveSites()).includes(s.siteId);
   let hs = []; try { hs = await loadHalaqat(); } catch (e) {}
   const F = {};
   const f = (k, label, type = "text", ex = {}) => { F[k] = h("input", { type, value: s[k] || "", ...ex }); return h("label", {}, label, F[k]); };
@@ -307,25 +481,28 @@ async function studentForm(v, s) {
   const notes = h("textarea", { rows: 3 }); notes.value = s.notes || "";
   const save = h("button", { class: "btn", style: "width:100%;margin-top:18px" }, "حفظ");
   v.append(h("div", { class: "card" }, h("b", {}, s.id ? "تعديل بيانات طالب" : "إضافة طالب"),
-    f("name", "اسم الطالب الكامل *"), f("birth", "تاريخ الميلاد", "date"),
+    f("name", "اسم الطالب الثلاثي *"), f("birth", "تاريخ الميلاد", "date"),
     f("guardian", "اسم ولي الأمر"), f("gphone", "جوال ولي الأمر *", "tel", { inputmode: "tel", dir: "ltr" }),
     f("phone", "جوال الطالب", "tel", { inputmode: "tel", dir: "ltr" }),
     world === "halaqa" ? h("label", {}, "الحلقة *", sel) : "", f("memo", "الحفظ الحالي (مثال: سورة البقرة، الجزء 2)"),
     h("label", {}, "ملاحظات", notes),
     mgr() ? f("acc", "اسم مستخدم حساب الطالب (لربط حسابه، اختياري)", "text", { dir: "ltr", autocapitalize: "none" }) : "",
     save, h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: () => go("services", "students") }, "إلغاء")));
+  if (s.id && !canAp) { F.name.disabled = F.birth.disabled = sel.disabled = true; }
+  if (me.role === "student") { F.memo.disabled = true; notes.disabled = true; }
   save.onclick = async () => {
     const d = { name: F.name.value.trim(), birth: F.birth.value, guardian: F.guardian.value.trim(), phone: np(F.phone.value), gphone: np(F.gphone.value), memo: F.memo.value.trim(), notes: notes.value.trim() };
-    if (d.name.length < 3) return toast("اكتب اسم الطالب.");
+    if ((!s.id || canAp) && d.name.split(/\s+/).filter(Boolean).length < 3) return toast("اكتب اسم الطالب الثلاثي.");
     if (!/^\+?\d{8,15}$/.test(d.gphone)) return toast("جوال ولي الأمر غير صحيح.");
     if (d.phone && !/^\+?\d{8,15}$/.test(d.phone)) return toast("جوال الطالب غير صحيح.");
     d.world = world;
-    if (world === "halaqa") {
+    if (s.id && !canAp) { /* تعديل مقيّد */ } else if (world === "halaqa") {
       const hl = hs.find(x => x.id === sel.value);
       if (!hl) return toast("اختر الحلقة.");
       Object.assign(d, { halaqaId: hl.id, halaqaName: hl.name, halaqaUid: hl.teacherUid || "", mosqueId: hl.mosqueId, mosqueName: hl.mosqueName, siteId: hl.mosqueId });
     } else Object.assign(d, { halaqaId: "", halaqaName: "", halaqaUid: "", siteId: "institute" });
     d.updatedAt = serverTimestamp();
+    if (s.id && !canAp) { const keep = me.role === "student" ? ["guardian", "gphone", "phone", "updatedAt"] : ["guardian", "gphone", "phone", "memo", "notes", "updatedAt"]; Object.keys(d).forEach(k => { if (!keep.includes(k)) delete d[k]; }); }
     save.disabled = true;
     try {
       const acc = F.acc ? F.acc.value.trim().toLowerCase() : "";
@@ -340,7 +517,7 @@ async function studentForm(v, s) {
         await addDoc(collection(db, "requests"), { type: "add_student", status: "pending", data: dd, siteId: d.siteId, world: d.world, requesterUid: me.uid, requesterName: me.name, seen: false, createdAt: serverTimestamp() });
         toast("طلبك قيد الموافقة"); go("services", "students"); return;
       }
-      else { d.createdAt = serverTimestamp(); await addDoc(collection(db, "students"), d); }
+      else { d.createdAt = serverTimestamp(); await addStudent(d); }
       toast("تم الحفظ"); go("services", "students");
     } catch (e) { toast("تعذر الحفظ."); save.disabled = false; }
   };
@@ -472,7 +649,7 @@ onAuthStateChanged(auth, async u => {
     const s = await getDoc(doc(db, "users", u.uid));
     const d = s.exists() ? s.data() : null;
     if (!d || !ROLES[d.role]) { location.replace("login.html"); return; }
-    me = { uid: u.uid, name: d.name || "", role: d.role, sites: d.scope || [] };
+    me = { uid: u.uid, name: d.name || "", role: d.role, sites: d.scope || [], reports: !!d.canReports };
     world = worlds()[0] || "halaqa";
     $("app").hidden = false; render();
   } catch (e) { await signOut(auth); }

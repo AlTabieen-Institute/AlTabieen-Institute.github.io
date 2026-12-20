@@ -60,6 +60,7 @@ input:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1p
       <p class="hint" style="text-align:center">أو</p>
       <button class="btn g" id="goGoogle" type="button">الدخول بحساب Google</button>
 
+      <p class="hint" style="text-align:center"><a href="#" id="forgot">نسيت كلمة المرور؟</a></p>
       <div class="msg" id="msg" role="alert"></div>
       <p class="hint">ليس لديك حساب؟ <a href="register.html">اطلب حسابًا جديدًا</a></p>
     </section>
@@ -80,7 +81,7 @@ input:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1p
         <h1>طلب حساب جديد</h1>
         <div class="rule"></div>
         <p>حسابك غير مفعّل بعد. أكمل الاسم وأرسل الطلب، وسيحدد مسؤول الموقع نوع حسابك.</p>
-        <label for="rqName">الاسم الكامل</label>
+        <label for="rqName">الاسم الثلاثي</label>
         <input id="rqName" autocomplete="name">
         <button class="btn" id="rqSend">إرسال الطلب</button>
         <button class="btn out" id="logout2">تسجيل الخروج</button>
@@ -92,7 +93,7 @@ input:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1p
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -153,11 +154,17 @@ $("loginForm").onsubmit = e => {
     return signInWithEmailAndPassword(auth, email, $("pw").value);
   });
 };
+$("forgot").onclick = async e => {
+  e.preventDefault();
+  const v = $("id").value.trim();
+  if (!v.includes("@")) return msg("اكتب بريدك الإلكتروني في الخانة الأولى ثم اضغط «نسيت كلمة المرور». أما حساب الطالب فتعيد الإدارة تعيينه.");
+  try { await sendPasswordResetEmail(auth, v); msg("أُرسل رابط إعادة التعيين إلى بريدك."); } catch (err) { msg("تعذر الإرسال. تأكد من البريد."); }
+};
 $("goGoogle").onclick = e => run(e.target, () => signInWithPopup(auth, new GoogleAuthProvider()));
 $("logout").onclick = $("logout2").onclick = () => signOut(auth);
 $("rqSend").onclick = async e => {
   const name = $("rqName").value.trim();
-  if (name.length < 3) return alert("اكتب اسمك الكامل.");
+  if (name.split(/\s+/).filter(Boolean).length < 3) return alert("اكتب اسمك الثلاثي.");
   e.target.disabled = true;
   try {
     const u = auth.currentUser;
