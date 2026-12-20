@@ -77,10 +77,12 @@ input:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1p
 
     <section id="noRoleView" style="display:none">
       <div class="welcome">
-        <h1>الحساب غير مفعّل</h1>
+        <h1>طلب حساب جديد</h1>
         <div class="rule"></div>
-        <p>تم تسجيل دخولك، لكن لم تُحدَّد صلاحيتك بعد. أرسل هذا المعرّف إلى مسؤول الموقع:</p>
-        <div class="uid" id="uidBox"></div>
+        <p>حسابك غير مفعّل بعد. أكمل الاسم وأرسل الطلب، وسيحدد مسؤول الموقع نوع حسابك.</p>
+        <label for="rqName">الاسم الكامل</label>
+        <input id="rqName" autocomplete="name">
+        <button class="btn" id="rqSend">إرسال الطلب</button>
         <button class="btn out" id="logout2">تسجيل الخروج</button>
       </div>
     </section>
@@ -91,7 +93,7 @@ input:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1p
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
@@ -153,6 +155,17 @@ $("loginForm").onsubmit = e => {
 };
 $("goGoogle").onclick = e => run(e.target, () => signInWithPopup(auth, new GoogleAuthProvider()));
 $("logout").onclick = $("logout2").onclick = () => signOut(auth);
+$("rqSend").onclick = async e => {
+  const name = $("rqName").value.trim();
+  if (name.length < 3) return alert("اكتب اسمك الكامل.");
+  e.target.disabled = true;
+  try {
+    const u = auth.currentUser;
+    await setDoc(doc(db, "users", u.uid), { name, login: (u.email || "").toLowerCase(), role: "none", status: "pending", createdAt: serverTimestamp() });
+    await signOut(auth);
+    show("loginView"); msg("تم إرسال طلبك، وسيراجعه مسؤول الموقع.");
+  } catch (err) { alert("تعذر إرسال الطلب. حاول مرة أخرى."); e.target.disabled = false; }
+};
 
 onAuthStateChanged(auth, async user => {
   if (!user) { show("loginView"); return; }
@@ -166,7 +179,7 @@ onAuthStateChanged(auth, async user => {
       return;
     }
     if (!snap.exists() || !ROLES[snap.data().role]) {
-      $("uidBox").textContent = user.uid;
+      $("rqName").value = user.displayName || "";
       show("noRoleView");
       return;
     }

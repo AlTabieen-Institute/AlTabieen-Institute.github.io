@@ -37,18 +37,10 @@ a{color:var(--green)}
     <h1>طلب حساب جديد</h1>
     <div class="rule"></div>
 
-    <label for="kind">نوع الحساب</label>
-    <select id="kind">
-      <option value="student">طالب / ولي أمر</option>
-      <option value="supervisor">مشرف عام</option>
-      <option value="halaqa">مشرف حلقة</option>
-      <option value="institute">مشرف معهد</option>
-    </select>
-
     <label for="name">الاسم الكامل</label>
     <input id="name" autocomplete="name" required>
 
-    <label for="login" id="loginLabel">اسم المستخدم (إنجليزي وأرقام)</label>
+    <label for="login" id="loginLabel">البريد الإلكتروني أو اسم المستخدم</label>
     <input id="login" class="ltr" autocapitalize="none" spellcheck="false" required>
 
     <label for="pw">كلمة المرور (8 أحرف على الأقل)</label>
@@ -86,21 +78,14 @@ const STUDENT_DOMAIN = "students.altabieen.app";
 
 function msg(t){ $("msg").textContent = t || ""; $("msg").classList.toggle("on", !!t); }
 
-$("kind").onchange = () => {
-  const s = $("kind").value === "student";
-  $("loginLabel").textContent = s ? "اسم المستخدم (إنجليزي وأرقام)" : "البريد الإلكتروني";
-  $("login").type = s ? "text" : "email";
-  $("login").value = "";
-};
-
 $("form").onsubmit = async e => {
   e.preventDefault(); msg("");
-  const kind = $("kind").value, name = $("name").value.trim();
+  const name = $("name").value.trim();
   let login = $("login").value.trim().toLowerCase(), pw = $("pw").value;
   if (name.length < 3) return msg("اكتب الاسم الكامل.");
   if (pw.length < 8) return msg("كلمة المرور يجب أن تكون 8 أحرف على الأقل.");
   let email = login;
-  if (kind === "student") {
+  if (!login.includes("@")) {
     if (!/^[a-z0-9._-]{3,30}$/.test(login)) return msg("اسم المستخدم: 3 إلى 30 حرفًا إنجليزيًا أو أرقامًا بلا مسافات.");
     email = login + "@" + STUDENT_DOMAIN;
   }
@@ -108,14 +93,14 @@ $("form").onsubmit = async e => {
   try {
     const cred = await createUserWithEmailAndPassword(auth, email, pw);
     await setDoc(doc(db, "users", cred.user.uid), {
-      name, login, role: "none", requestedRole: kind, status: "pending", createdAt: serverTimestamp()
+      name, login, role: "none", status: "pending", createdAt: serverTimestamp()
     });
     await signOut(auth);
     $("form").style.display = "none";
     $("ok").style.display = "block";
   } catch (err) {
     const c = err.code || "";
-    if (c.includes("email-already-in-use")) msg(kind === "student" ? "اسم المستخدم مستخدم. اختر اسمًا آخر." : "هذا البريد مسجّل مسبقًا.");
+    if (c.includes("email-already-in-use")) msg(login.includes("@") ? "هذا البريد مسجّل مسبقًا." : "اسم المستخدم مستخدم. اختر اسمًا آخر.");
     else if (c.includes("invalid-email")) msg("البريد الإلكتروني غير صحيح.");
     else if (c.includes("weak-password")) msg("كلمة المرور ضعيفة.");
     else msg("تعذر إرسال الطلب. حاول مرة أخرى.");

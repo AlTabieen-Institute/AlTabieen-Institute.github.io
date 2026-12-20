@@ -66,7 +66,7 @@ nav button{position:relative}#bdg{position:absolute;top:2px;right:28%;background
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
@@ -200,11 +200,45 @@ async function viewAlerts(v) {
     if (!wrap.children.length) wrap.append(empty("لا توجد إشعارات حاليًا."));
   } catch (e) { wrap.append(empty("تعذر تحميل الإشعارات.")); }
 }
+const COLS = ["users", "mosques", "halaqat", "students", "attendance", "requests"];
+async function backup() {
+  const out = { app: "altabieen", at: new Date().toISOString(), data: {} };
+  for (const c of COLS) out.data[c] = (await getDocs(collection(db, c))).docs.map(d => ({ id: d.id, ...d.data() }));
+  const json = JSON.stringify(out, (k, v) => v && typeof v.toMillis === "function" ? { __ts: v.toMillis() } : v);
+  const a = h("a", { href: URL.createObjectURL(new Blob([json], { type: "application/json" })), download: "altabieen-backup-" + today() + ".json" });
+  document.body.append(a); a.click(); a.remove();
+}
+async function restore(file) {
+  const j = JSON.parse(await file.text(), (k, v) => v && typeof v === "object" && "__ts" in v ? Timestamp.fromMillis(v.__ts) : v);
+  if (j.app !== "altabieen" || !j.data) throw new Error("bad file");
+  let b = writeBatch(db), n = 0, total = 0;
+  for (const c of COLS) for (const { id, ...d } of (j.data[c] || [])) {
+    b.set(doc(db, c, id), d); total++;
+    if (++n === 400) { await b.commit(); b = writeBatch(db); n = 0; }
+  }
+  if (n) await b.commit();
+  return total;
+}
 function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
   if (mgr()) {
     v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "manage") }, "إدارة المساجد والحلقات"));
     v.append(h("a", { class: "btn", href: "admin.html", style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
+  }
+  if (mgr()) v.append(h("button", { class: "btn o", style: "width:100%;margin-bottom:10px", onclick: async e => {
+    e.target.disabled = true;
+    try { await backup(); toast("تم تنزيل النسخة الاحتياطية"); } catch (err) { toast("تعذر إنشاء النسخة."); }
+    e.target.disabled = false;
+  } }, "أخذ نسخة احتياطية"));
+  if (me.role === "admin") {
+    const fi = h("input", { type: "file", accept: ".json" }); fi.hidden = true;
+    fi.onchange = async () => {
+      const f = fi.files[0]; if (!f) return;
+      if (!confirm("ستُكتب بيانات النسخة فوق السجلات التي لها نفس المعرّفات. متابعة؟")) { fi.value = ""; return; }
+      try { toast("تمت استعادة " + await restore(f) + " سجلًا"); } catch (err) { toast("ملف غير صالح أو تعذرت الاستعادة."); }
+      fi.value = "";
+    };
+    v.append(fi, h("button", { class: "btn no", style: "width:100%;margin-bottom:10px", onclick: () => fi.click() }, "استعادة نسخة احتياطية"));
   }
   v.append(h("button", { class: "btn o", style: "width:100%", onclick: () => signOut(auth) }, "تسجيل الخروج"));
 }

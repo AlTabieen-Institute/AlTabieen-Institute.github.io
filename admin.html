@@ -59,6 +59,7 @@ const grantable = () => Object.keys(ROLES).filter(k => k !== "admin" && (me.role
 function el(tag, text, cls) { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; }
 function roleSelect(cur) {
   const s = el("select");
+  if (!cur || !grantable().includes(cur)) { const o = el("option", "— اختر الصلاحية —"); o.value = ""; o.selected = true; s.append(o); }
   grantable().forEach(k => { const o = el("option", ROLES[k]); o.value = k; if (k === cur) o.selected = true; s.append(o); });
   return s;
 }
@@ -87,11 +88,12 @@ async function load() {
   if (pend.empty) P.append(el("p", "لا توجد طلبات جديدة.", "empty"));
   pend.forEach(s => {
     const d = s.data(), c = card(d), sel = roleSelect(d.requestedRole), sc = scopeBox([]);
-    c.append(el("div", "النوع المطلوب: " + (ROLES[d.requestedRole] || "-"), "meta"), sc.d);
+    c.append(d.requestedRole ? el("div", "النوع المطلوب: " + (ROLES[d.requestedRole] || "-"), "meta") : "", sc.d);
     const row = el("div", "", "row"), ok = el("button", "موافقة", "yes"), no = el("button", "رفض", "no");
     bind(sel, sc);
     ok.onclick = () => {
       const p = payload(sel, sc);
+      if (!p.role) return alert("اختر الصلاحية أولًا.");
       if (p.role === "supervisor" && !p.scope.length) return alert("حدّد نطاق المشرف العام.");
       change(s.id, { ...p, status: "approved" }, [ok, no]);
     };
@@ -108,6 +110,7 @@ async function load() {
       const row = el("div", "", "row"), sv = el("button", "حفظ", "yes"), st = el("button", "إيقاف", "no");
       sv.onclick = () => {
         const p = payload(sel, sc);
+      if (!p.role) return alert("اختر الصلاحية أولًا.");
         if (p.role === "supervisor" && !p.scope.length) return alert("حدّد نطاق المشرف العام.");
         change(s.id, p, [sv, st]);
       };
