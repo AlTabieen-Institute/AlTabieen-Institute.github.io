@@ -81,9 +81,9 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير" };
+const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة" };
 const SV = [["quran","📖","قرآني"],["follow","🔍","المتابعة"],["attendance","🗓","المواظبة"],["reports","📊","التقارير"],["maqraa","🕌","المقرأة"],["exams","📝","الاختبارات"],["plans","🎯","الخطط"],["top","🏆","المتميزون"],["halaqat","👥","الحلقات"],["students","🎓","الطلاب"],["library","📚","المكتبة"]];
-const READY = ["attendance", "halaqat", "students", "reports"];
+const READY = ["attendance", "halaqat", "students", "reports", "follow"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
 const staff = () => ["admin", "manager", "supervisor"].includes(me.role);
 const mgr = () => ["admin", "manager"].includes(me.role);
@@ -112,7 +112,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, backup: viewBackup, reports: viewReports })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, backup: viewBackup, reports: viewReports, follow: viewFollow })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => go(tab === "settings" ? "settings" : "services");
@@ -182,6 +182,42 @@ async function viewReports(v) {
     } catch (e) { out.replaceChildren(empty("تعذر تحميل التقرير.")); }
   };
   btn.onclick = run; run();
+}
+async function moveRanking(id, name, from, to) {
+  const fp = doc(db, "points", from), tp = doc(db, "points", to), ft = doc(db, "tops", from), tt = doc(db, "tops", to);
+  await runTransaction(db, async t => {
+    const F = (await t.get(fp)).data() || {}, T = (await t.get(tp)).data() || {};
+    const fn = { ...(F.names || {}) }; delete fn[id];
+    const tn = { ...(T.names || {}), [id]: name };
+    const Fo = { names: fn }, To = { names: tn };
+    for (const k of ["day", "week", "month"]) {
+      const f = F[k], c = T[k];
+      if (c) To[k] = c;
+      if (!f) continue;
+      const p = { ...f.pts }, v = p[id]; delete p[id];
+      Fo[k] = { key: f.key, pts: p };
+      if (v) {
+        if (!c || c.key < f.key) To[k] = { key: f.key, pts: { [id]: v } };
+        else if (c.key === f.key) To[k] = { key: f.key, pts: { ...c.pts, [id]: Math.round(((c.pts[id] || 0) + v) * 100) / 100 } };
+      }
+    }
+    const top = (o, nm) => { const r = {}; for (const k of ["day", "week", "month"]) if (o[k]) r[k] = { key: o[k].key, top: Object.entries(o[k].pts).filter(([, q]) => q > 0).sort((x, y) => y[1] - x[1] || (nm[x[0]] || "").localeCompare(nm[y[0]] || "", "ar")).slice(0, 3).map(([i]) => ({ id: i, name: nm[i] || "" })) }; return r; };
+    t.set(fp, Fo); t.set(tp, To); t.set(ft, top(Fo, fn)); t.set(tt, top(To, tn));
+  });
+}
+async function afterMove(id, old, to) {
+  const patch = { halaqaId: to.halaqaId, halaqaUid: to.halaqaUid || "", siteId: to.mosqueId };
+  for (const col of ["attendance", "follow"]) {
+    const rs = await getDocs(query(collection(db, col), where("studentId", "==", id)));
+    for (let i = 0; i < rs.docs.length; i += 400) { const b = writeBatch(db); rs.docs.slice(i, i + 400).forEach(x => b.update(x.ref, patch)); await b.commit(); }
+  }
+  const from = old.world === "institute" ? "institute" : (old.halaqaId || "none");
+  if (from !== to.halaqaId) await moveRanking(id, old.name, from, to.halaqaId);
+}
+async function doTransfer(r) {
+  const sref = doc(db, "students", r.studentId), old = (await getDoc(sref)).data();
+  await updateDoc(sref, { ...r.to, siteId: r.to.mosqueId, updatedAt: serverTimestamp() });
+  await afterMove(r.studentId, old, r.to);
 }
 async function approveSites() {
   const cfg = {};
@@ -254,7 +290,7 @@ async function reqTransfer(s, v) {
     const t = hs.find(x => x.id === sel.value); if (!t) return toast("اختر الحلقة.");
     ok.disabled = true;
     try {
-      await addDoc(RQ(), { type: "transfer", status: "pending", studentId: s.id, studentName: s.name, from: s.halaqaName || "", to: { halaqaId: t.id, halaqaName: t.name, halaqaUid: t.teacherUid || "", mosqueId: t.mosqueId, mosqueName: t.mosqueName }, cross: t.mosqueId !== s.mosqueId, siteId: s.siteId, world: "halaqa", requesterUid: me.uid, requesterName: me.name, seen: false, createdAt: serverTimestamp() });
+      await addDoc(RQ(), { type: "transfer", status: "pending", studentId: s.id, studentName: s.name, from: s.halaqaName || "", to: { halaqaId: t.id, halaqaName: t.name, halaqaUid: t.teacherUid || "", mosqueId: t.mosqueId, mosqueName: t.mosqueName }, cross: true, siteId: s.siteId, world: "halaqa", requesterUid: me.uid, requesterName: me.name, seen: false, createdAt: serverTimestamp() });
       toast("طلبك قيد الموافقة"); go("services", "students");
     } catch (e) { toast("تعذر إرسال الطلب."); ok.disabled = false; }
   };
@@ -281,8 +317,8 @@ function applyCard(d, title, lines, apply, blocked) {
 function reqCardTransfer(d) {
   const x = d.data();
   return applyCard(d, "طلب نقل: " + x.studentName,
-    ["من: " + x.from + " ← إلى: " + x.to.mosqueName + " — " + x.to.halaqaName, "مقدّم الطلب: " + x.requesterName + (x.cross ? " · مسجد آخر (للمدير والأدمن فقط)" : "")],
-    r => updateDoc(doc(db, "students", r.studentId), { ...r.to, siteId: r.to.mosqueId, updatedAt: serverTimestamp() }), x.cross && !mgr());
+    ["من: " + x.from + " ← إلى: " + x.to.mosqueName + " — " + x.to.halaqaName, "مقدّم الطلب: " + x.requesterName + (x.cross ? " · للمدير والأدمن فقط" : "")],
+    r => doTransfer(r), x.cross && !mgr());
 }
 function reqCardBirth(d) {
   const x = d.data();
@@ -489,6 +525,7 @@ async function studentForm(v, s) {
     mgr() ? f("acc", "اسم مستخدم حساب الطالب (لربط حسابه، اختياري)", "text", { dir: "ltr", autocapitalize: "none" }) : "",
     save, h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: () => go("services", "students") }, "إلغاء")));
   if (s.id && !canAp) { F.name.disabled = F.birth.disabled = sel.disabled = true; }
+  if (s.id && !mgr()) sel.disabled = true;
   if (me.role === "student") { F.memo.disabled = true; notes.disabled = true; }
   save.onclick = async () => {
     const d = { name: F.name.value.trim(), birth: F.birth.value, guardian: F.guardian.value.trim(), phone: np(F.phone.value), gphone: np(F.gphone.value), memo: F.memo.value.trim(), notes: notes.value.trim() };
@@ -511,7 +548,10 @@ async function studentForm(v, s) {
         if (r.empty) { save.disabled = false; return toast("لا يوجد حساب بهذا الاسم."); }
         d.ownerUid = r.docs[0].id;
       }
-      if (s.id) await updateDoc(doc(db, "students", s.id), d);
+      if (s.id) {
+        await updateDoc(doc(db, "students", s.id), d);
+        if (d.halaqaId && d.halaqaId !== s.halaqaId) await afterMove(s.id, s, { halaqaId: d.halaqaId, halaqaUid: d.halaqaUid, mosqueId: d.mosqueId });
+      }
       else if (canReq()) {
         const { updatedAt, ...dd } = d;
         await addDoc(collection(db, "requests"), { type: "add_student", status: "pending", data: dd, siteId: d.siteId, world: d.world, requesterUid: me.uid, requesterName: me.name, seen: false, createdAt: serverTimestamp() });
@@ -640,6 +680,103 @@ async function viewManage(v) {
         if (!st.empty) return toast("فيها طلاب، انقلهم أولًا.");
         if (confirm("حذف الحلقة؟")) run(() => deleteDoc(doc(db, "halaqat", x.id)), "تم الحذف");
       } }, "حذف")))));
+}
+
+/* ---------- المتابعة ---------- */
+const SURAHS = "الفاتحة،البقرة،آل عمران،النساء،المائدة،الأنعام،الأعراف،الأنفال،التوبة،يونس،هود،يوسف،الرعد،إبراهيم،الحجر،النحل،الإسراء،الكهف،مريم،طه،الأنبياء،الحج،المؤمنون،النور،الفرقان،الشعراء،النمل،القصص،العنكبوت،الروم،لقمان،السجدة،الأحزاب،سبأ،فاطر،يس،الصافات،ص،الزمر،غافر،فصلت،الشورى،الزخرف،الدخان،الجاثية،الأحقاف،محمد،الفتح،الحجرات،ق،الذاريات،الطور،النجم،القمر،الرحمن،الواقعة،الحديد،المجادلة،الحشر،الممتحنة،الصف،الجمعة،المنافقون،التغابن،الطلاق،التحريم،الملك،القلم،الحاقة،المعارج،نوح،الجن،المزمل،المدثر،القيامة،الإنسان،المرسلات،النبأ،النازعات،عبس،التكوير،الانفطار،المطففين،الانشقاق،البروج،الطارق،الأعلى،الغاشية،الفجر،البلد،الشمس،الليل،الضحى،الشرح،التين،العلق،القدر،البينة،الزلزلة،العاديات،القارعة،التكاثر،العصر،الهمزة،الفيل،قريش،الماعون،الكوثر،الكافرون،النصر،المسد،الإخلاص،الفلق،الناس".split("،");
+const FTYPES = { new: "حفظ جديد", review: "مراجعة", tilawa: "تلاوة" };
+const FPILL = { new: "ok", review: "wa", tilawa: "ex" };
+const FGRADES = ["ممتاز", "جيد جدًا", "جيد", "مقبول", "يحتاج إعادة"];
+const DEF_W = { grades: { "ممتاز": 1, "جيد جدًا": 0.85, "جيد": 0.7, "مقبول": 0.5, "يحتاج إعادة": 0 }, types: { new: 1, review: 0.5, tilawa: 0.3 } };
+let FST = {}, FW = null;
+async function loadW() {
+  if (FW) return FW;
+  try { const d = await getDoc(doc(db, "config", "points")); FW = d.exists() ? { grades: { ...DEF_W.grades, ...(d.data().grades || {}) }, types: { ...DEF_W.types, ...(d.data().types || {}) } } : DEF_W; } catch (e) { FW = DEF_W; }
+  return FW;
+}
+const pad2 = n => String(n).padStart(2, "0");
+const weekStart = ds => { const d = new Date(ds + "T00:00:00"); d.setDate(d.getDate() - (d.getDay() + 1) % 7); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); };
+async function followEntries(id) {
+  const s = FST[id] || {}, c = collection(db, "follow"), E = where("studentId", "==", id);
+  const q = mgr() ? query(c, E) : me.role === "halaqa" ? query(c, E, where("halaqaUid", "==", me.uid)) : me.role === "institute" ? query(c, E, where("siteId", "==", "institute")) : me.role === "supervisor" ? query(c, E, where("siteId", "==", s.siteId || "")) : query(c, E, where("ownerUid", "==", me.uid));
+  return (await getDocs(q)).docs.map(d => ({ id: d.id, ...d.data() }));
+}
+const scopeOf = s => s.world === "institute" ? "institute" : (s.halaqaId || "none");
+async function saveFollow(e) {
+  const s = FST[e.studentId], W = await loadW();
+  const pts = Math.round((e.to - e.from + 1) * (W.grades[e.grade] ?? 0) * (W.types[e.type] ?? 0) * 100) / 100;
+  const sc = scopeOf(s), eref = doc(collection(db, "follow")), pref = doc(db, "points", sc), tref = doc(db, "tops", sc);
+  await runTransaction(db, async t => {
+    const P = (await t.get(pref)).data() || {}, names = { ...(P.names || {}), [s.id]: s.name };
+    const out = { names }, tops = {};
+    for (const [k, key] of [["day", e.date], ["week", weekStart(e.date)], ["month", e.date.slice(0, 7)]]) {
+      const cur = P[k];
+      if (cur && cur.key > key) out[k] = cur;
+      else { const p = cur && cur.key === key ? { ...cur.pts } : {}; p[s.id] = Math.round(((p[s.id] || 0) + pts) * 100) / 100; out[k] = { key, pts: p }; }
+      tops[k] = { key: out[k].key, top: Object.entries(out[k].pts).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1] || (names[x[0]] || "").localeCompare(names[y[0]] || "", "ar")).slice(0, 3).map(([id]) => ({ id, name: names[id] || "" })) };
+    }
+    t.set(eref, { ...e, studentName: s.name, world: s.world || "halaqa", siteId: s.siteId || "", halaqaId: s.halaqaId || "", halaqaUid: s.halaqaUid || "", ownerUid: s.ownerUid || "", points: pts, by: me.uid, byName: me.name, createdAt: serverTimestamp() });
+    t.set(pref, out); t.set(tref, tops);
+  });
+}
+async function showBoard(box, scope) {
+  box.replaceChildren();
+  const stf = me.role !== "student";
+  try {
+    const d = (await getDoc(doc(db, stf ? "points" : "tops", scope))).data();
+    if (!d) return box.append(empty("لا توجد نتائج بعد."));
+    const t = today(), keys = { day: t, week: weekStart(t), month: t.slice(0, 7) };
+    [["day", "اليوم"], ["week", "هذا الأسبوع"], ["month", "هذا الشهر"]].forEach(([k, l]) => {
+      const cur = d[k], ok = cur && cur.key === keys[k];
+      const rows = !ok ? [] : stf ? Object.entries(cur.pts).filter(([, p]) => p > 0).sort((x, y) => y[1] - x[1] || ((d.names || {})[x[0]] || "").localeCompare(((d.names || {})[y[0]] || ""), "ar")).slice(0, 3).map(([id, p]) => [(d.names || {})[id] || "", p]) : (cur.top || []).map(x => [x.name, null]);
+      box.append(h("div", { class: "card" }, h("b", {}, "الأوائل — " + l), rows.length ? rows.map((r, i) => h("div", { class: "meta" }, (i + 1) + ". " + r[0] + (r[1] != null ? " (" + r[1] + " نقطة)" : ""))) : h("div", { class: "meta" }, "لا توجد متابعات بعد.")));
+    });
+  } catch (e) { box.append(empty("تعذر تحميل الأوائل.")); }
+}
+async function viewFollow(v) {
+  const ro = me.role === "student", root = h("div"); v.append(root);
+  let studs = [];
+  try { studs = await loadStudents(); } catch (e) { return root.append(empty("تعذر تحميل الطلاب.")); }
+  FST = Object.fromEntries(studs.map(s => [s.id, s]));
+  if (!studs.length) return root.append(empty("لا يوجد طلاب."));
+  const pick = h("select", {}, ...studs.map(s => h("option", { value: s.id }, s.name)));
+  const hist = h("div"), board = h("div");
+  root.append(h("label", {}, "الطالب", pick));
+  const F = {
+    date: h("input", { type: "date", value: today() }),
+    type: h("select", {}, ...Object.entries(FTYPES).map(([k, l]) => h("option", { value: k }, l))),
+    surah: h("input", { list: "fw-surahs", placeholder: "اسم السورة" }),
+    from: h("input", { type: "number", min: "1", inputmode: "numeric", placeholder: "من آية" }),
+    to: h("input", { type: "number", min: "1", inputmode: "numeric", placeholder: "إلى آية" }),
+    grade: h("select", {}, ...FGRADES.map(g => h("option", { value: g }, g))),
+    note: h("textarea", { rows: "2", placeholder: "ملاحظة (اختياري)" })
+  };
+  const save = h("button", { class: "btn", style: "width:100%;margin-top:16px" }, "حفظ المتابعة");
+  if (!ro) root.append(h("div", { class: "card", style: "margin-top:12px" }, h("b", {}, "متابعة جديدة"),
+    h("div", { class: "row" }, h("label", {}, "التاريخ", F.date), h("label", {}, "النوع", F.type)),
+    h("label", {}, "السورة", F.surah, h("datalist", { id: "fw-surahs" }, ...SURAHS.map(n => h("option", { value: n })))),
+    h("div", { class: "row" }, h("label", {}, "من آية", F.from), h("label", {}, "إلى آية", F.to)),
+    h("label", {}, "التقدير", F.grade), h("label", {}, "ملاحظات", F.note), save));
+  root.append(h("b", { style: "display:block;margin:16px 0 8px" }, "سجل الطالب"), hist, h("div", { style: "margin-top:12px" }, board));
+  const draw = async () => {
+    hist.replaceChildren(); showBoard(board, scopeOf(FST[pick.value]));
+    try {
+      const es = (await followEntries(pick.value)).sort((p, q) => q.date.localeCompare(p.date));
+      if (!es.length) return hist.append(empty("لا توجد متابعات بعد."));
+      es.forEach(e => hist.append(h("div", { class: "card" }, h("div", { class: "between" }, h("b", {}, e.surah + " (" + e.from + "–" + e.to + ")"), h("span", { class: "pill " + (FPILL[e.type] || "ex") }, FTYPES[e.type] || e.type)),
+        h("div", { class: "meta" }, e.date + " · التقدير: " + e.grade + (me.role !== "student" ? " · النقاط: " + e.points : "")), e.note ? h("div", { class: "meta" }, e.note) : "")));
+    } catch (err) { hist.append(empty("تعذر تحميل السجل.")); }
+  };
+  save.onclick = async () => {
+    const e = { studentId: pick.value, date: F.date.value, type: F.type.value, surah: F.surah.value.trim(), from: +F.from.value, to: +F.to.value, grade: F.grade.value, note: F.note.value.trim() };
+    if (!e.date) return toast("اختر التاريخ.");
+    if (!SURAHS.includes(e.surah)) return toast("اختر اسم السورة من القائمة.");
+    if (!(e.from >= 1) || !(e.to >= e.from)) return toast("تحقق من أرقام الآيات.");
+    save.disabled = true;
+    try { await saveFollow(e); toast("تم الحفظ"); F.from.value = F.to.value = F.note.value = ""; await draw(); } catch (err) { toast("تعذر الحفظ."); }
+    save.disabled = false;
+  };
+  pick.onchange = draw; await draw();
 }
 
 /* ---------- الدخول ---------- */
