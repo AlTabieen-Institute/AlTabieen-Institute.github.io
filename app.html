@@ -81,9 +81,9 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب" };
+const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","📖","قرآني"],["follow","🔍","المتابعة"],["accounts","🔑","حسابات الطلاب"],["attendance","🗓","المواظبة"],["reports","📊","التقارير"],["maqraa","🕌","المقرأة"],["exams","📝","الاختبارات"],["plans","🎯","الخطط"],["top","🏆","المتميزون"],["halaqat","👥","الحلقات"],["students","🎓","الطلاب"],["library","📚","المكتبة"]];
-const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts"];
+const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
 const staff = () => ["admin", "manager", "supervisor"].includes(me.role);
 const mgr = () => ["admin", "manager"].includes(me.role);
@@ -114,7 +114,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => go(tab === "settings" ? "settings" : "services");
@@ -1146,7 +1146,7 @@ function followStudent(v, s) {
   };
 
   drawAtt(); refreshGate(); loadAtt();
-  const bx = h("div"); v.append(bx); showBoards(bx, s);
+  
   loadH();
 }
 
@@ -1205,6 +1205,27 @@ async function showBoards(box, s) {
       box.append(card);
     });
   } catch (e) {}
+}
+
+/* ---------- المتميزون (الثلاثة الأوائل) ---------- */
+async function viewTop(v) {
+  const sc = [];
+  try {
+    if (me.role === "student") {
+      (await loadStudents()).forEach(s => {
+        const k = s.world === "institute" ? "institute" : (s.halaqaId || "");
+        if (k && !sc.some(x => x.k === k)) sc.push({ k, label: s.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + (s.halaqaName || ""), s: { world: s.world, halaqaId: s.halaqaId } });
+      });
+    } else {
+      if (me.role === "institute" || mgr() || (me.role === "supervisor" && sites().includes("institute"))) sc.push({ k: "institute", label: "المعهد", s: { world: "institute" } });
+      if (me.role !== "institute") (await loadHalaqat()).forEach(x => sc.push({ k: x.id, label: (x.mosqueName || "") + " — " + x.name, s: { world: "halaqa", halaqaId: x.id } }));
+    }
+  } catch (e) { return v.append(empty("تعذر التحميل.")); }
+  if (!sc.length) return v.append(empty("لا توجد حلقات."));
+  const sel = h("select", {}, ...sc.map((x, i) => h("option", { value: i }, x.label))), box = h("div");
+  const draw = () => showBoards(box, sc[+sel.value].s);
+  if (sc.length > 1) v.append(h("label", {}, "النطاق", sel));
+  v.append(box); sel.onchange = draw; draw();
 }
 
 /* ---------- الدخول ---------- */
