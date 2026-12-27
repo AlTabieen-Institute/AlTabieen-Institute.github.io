@@ -33,6 +33,7 @@ button:disabled{opacity:.6}
 <main>
   <div id="deny">هذه الصفحة للأدمن ومدير المعهد فقط. <a href="login.html">تسجيل الدخول</a></div>
   <div id="panel" style="display:none">
+    <div id="general"></div>
     <h2>طلبات الحسابات الجديدة</h2><div id="pending"></div>
     <h2>الحسابات المفعّلة</h2><div id="approved"></div>
     <h2>الموافقون على طلبات إضافة الطلاب</h2><div id="approvers"></div>
@@ -142,11 +143,35 @@ async function load() {
         cb.onchange = async () => { try { await updateDoc(doc(db, "users", s.id), { canReports: cb.checked }); } catch (e) { alert("تعذر الحفظ."); cb.checked = !cb.checked; } };
         l.append(cb, "صلاحية التقارير"); c.append(l);
       }
+      if (d.role === "supervisor") {
+        const l2 = el("label"), cb2 = el("input");
+        l2.style.cssText = "display:block;margin-top:8px;font-weight:400"; cb2.type = "checkbox"; cb2.checked = !!d.canStudentAccounts; cb2.style.cssText = "width:auto;margin-left:6px";
+        cb2.onchange = async () => { try { await updateDoc(doc(db, "users", s.id), { canStudentAccounts: cb2.checked }); } catch (e) { alert("تعذر الحفظ."); cb2.checked = !cb2.checked; } };
+        l2.append(cb2, "صلاحية حسابات الطلاب"); c.append(l2);
+      }
     }
     A.append(c);
   });
 }
 
+const COUNTRIES = [["السعودية", "966"], ["الإمارات", "971"], ["الكويت", "965"], ["قطر", "974"], ["البحرين", "973"], ["عُمان", "968"], ["اليمن", "967"], ["الأردن", "962"], ["فلسطين", "970"], ["لبنان", "961"], ["سوريا", "963"], ["العراق", "964"], ["مصر", "20"], ["السودان", "249"], ["ليبيا", "218"], ["تونس", "216"], ["الجزائر", "213"], ["المغرب", "212"], ["موريتانيا", "222"], ["الصومال", "252"], ["جيبوتي", "253"], ["جزر القمر", "269"], ["تركيا", "90"], ["باكستان", "92"], ["الهند", "91"], ["إندونيسيا", "62"], ["ماليزيا", "60"], ["المملكة المتحدة", "44"], ["الولايات المتحدة", "1"]];
+const GR = ["ممتاز", "جيد جدًا", "جيد", "مقبول", "يحتاج إعادة"], TY = [["new", "حفظ جديد"], ["review", "مراجعة"], ["tilawa", "تلاوة"]];
+async function loadGeneral() {
+  const box = $("general"); box.replaceChildren();
+  let cur = "", bds = ["hifz", "rabt"]; try { const d = await getDoc(doc(db, "config", "general")); if (d.exists()) { cur = d.data().countryCode || ""; if (Array.isArray(d.data().boards)) bds = d.data().boards; } } catch (e) {}
+  const c = el("div", "", "card"), sel = el("select");
+  const o0 = el("option", "— اختر الدولة —"); o0.value = ""; sel.append(o0);
+  const BTS = [["hifz", "أوائل الحفظ"], ["rabt", "أوائل الربط والتثبيت"], ["muraja", "أوائل المراجعة"]], cbs = {}, bh = el("b", "الأوائل المعروضة في المتابعة");
+  bh.style.cssText = "display:block;margin-top:14px";
+  const bl = BTS.map(([k, n]) => { const l = el("label"), i = el("input"); l.style.cssText = "display:block;margin-top:6px;font-weight:400"; i.type = "checkbox"; i.checked = bds.includes(k); i.style.cssText = "width:auto;margin-left:6px"; cbs[k] = i; l.append(i, n); return l; });
+  COUNTRIES.forEach(([n, k]) => { const o = el("option", n + " (+" + k + ")"); o.value = k; if (k === cur) o.selected = true; sel.append(o); });
+  const sv = el("button", "حفظ");
+  sv.style.cssText = "margin-top:8px;padding:8px 14px;border:0;border-radius:6px;background:#123B35;color:#fff;font:inherit;cursor:pointer";
+  sv.onclick = async () => { sv.disabled = true; try { await setDoc(doc(db, "config", "general"), { ...(myRole === "admin" ? { countryCode: sel.value } : {}), boards: BTS.filter(([k]) => cbs[k].checked).map(([k]) => k) }, { merge: true }); alert("تم الحفظ"); } catch (e) { alert("تعذر الحفظ."); } sv.disabled = false; };
+  if (myRole === "admin") c.append(el("b", "رمز الدولة الافتراضي لأرقام الجوال"), el("div", "يُضاف أمام الأرقام المكتوبة بلا رمز دولي عند إرسال بيانات الدخول.", "meta"), sel);
+  c.append(bh, ...bl, sv);
+  box.append(c);
+}
 async function loadApprovers() {
   const box = $("approvers"); box.replaceChildren();
   const cfg = {}; (await getDocs(collection(db, "approvers"))).forEach(d => cfg[d.id] = d.data());
@@ -183,6 +208,7 @@ onAuthStateChanged(auth, async user => {
     $("panel").style.display = "block";
     await load();
     await loadApprovers();
+    await loadGeneral();
   } catch (e) { $("deny").style.display = "block"; }
 });
 </script>
