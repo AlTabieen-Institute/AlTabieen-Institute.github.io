@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-29"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-30"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -209,7 +209,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { path: "مسار الحفظ", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { path: "مسار الحفظ", rank: "معيار المتميزين", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -293,7 +293,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = tab === "home" && !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => history.back();
@@ -365,30 +365,100 @@ async function viewReports(v) {
   };
   btn.onclick = run; run();
 }
-async function moveRanking(id, name, from, to) {
-  const fp = doc(db, "points", from), tp = doc(db, "points", to), ft = doc(db, "tops", from), tt = doc(db, "tops", to);
+/* ---------- معيار المتميزين: التقدم + العلامة + الحضور ----------
+   points/{نطاق}: names، q[طالب]["يوم_نوع"]=العلامة، a[طالب][يوم]=الحضور، prog[طالب]=أبعد ما وصل إليه في المسار */
+const RK_DEF = { prog: 34, grade: 33, att: 33, merge: false, hifz: 34, rabt: 33, muraja: 33 };
+const PERS = [["day", "اليوم"], ["week", "هذا الأسبوع"], ["month", "هذا الشهر"]];
+let RANK = {};
+const loadRank = async () => { const d = await getDoc(doc(db, "config", "rank")); RANK = d.exists() ? d.data() : {}; };
+const rankCfg = part => ({ ...RK_DEF, ...(RANK[part] || {}) });
+const partOf = id => id === "institute" ? "institute" : "halaqa";
+const sinceKey = () => { const k = periodKeys(dayKey()); return Math.min(k.week, k.month * 100 + 1); };
+const reachOf = (recs, p) => recs.filter(r => r.type === "hifz" && r.grade >= 5).reduce((m, r) => Math.max(m, p.pos(r.toS, r.toA) + 1), 0);
+const prune = o => { const min = sinceKey(), out = {}; for (const id in o || {}) out[id] = Object.fromEntries(Object.entries(o[id]).filter(([x]) => parseInt(x, 10) >= min)); return out; };
+const rankList = (P, part, ty, per) => {
+  const c = rankCfg(part), k = periodKeys(dayKey()), inPer = x => periodKeys(parseInt(x, 10))[per] === k[per];
+  const max = Math.max(1, ...Object.values(P.prog || {})), rows = [];
+  const mean = l => l.reduce((a, b) => a + b, 0) / l.length;
+  for (const id in P.q || {}) {
+    const got = Object.entries(P.q[id]).filter(([x]) => inPer(x));
+    const of = t => got.filter(([x]) => x.endsWith("_" + t)).map(e => e[1] * 10);
+    let grade;
+    if (ty === "all") {
+      if (!got.length) continue;
+      const ts = ["hifz", "rabt", "muraja"], tot = ts.reduce((n, t) => n + c[t], 0) || 1;
+      grade = ts.reduce((n, t) => n + c[t] * (of(t).length ? mean(of(t)) : 0), 0) / tot;
+    } else { const l = of(ty); if (!l.length) continue; grade = mean(l); }
+    const at = Object.entries((P.a || {})[id] || {}).filter(([x, v]) => inPer(x) && v !== "excused").map(e => e[1] === "present" ? 100 : e[1] === "late" ? 50 : 0);
+    const vals = { prog: ((P.prog || {})[id] || 0) * 100 / max, grade, att: at.length ? mean(at) : 100 };
+    const w = c.prog + c.grade + c.att || 1;
+    rows.push([id, Math.round((c.prog * vals.prog + c.grade * vals.grade + c.att * vals.att) / w)]);
+  }
+  return rows.sort((x, y) => y[1] - x[1] || ((P.names || {})[x[0]] || "").localeCompare((P.names || {})[y[0]] || "", "ar")).slice(0, 3);
+};
+const makeTops = (P, part) => {
+  const k = periodKeys(dayKey()), out = {};
+  for (const ty of ["hifz", "rabt", "muraja", "all"]) {
+    out[ty] = {};
+    for (const [per] of PERS) out[ty][per] = { key: k[per], top: rankList(P, part, ty, per).map(([id]) => ({ id, name: (P.names || {})[id] || "" })) };
+  }
+  return out;
+};
+const boardData = P => ({ names: { ...(P.names || {}) }, q: prune(P.q), a: prune(P.a), prog: { ...(P.prog || {}) } });
+async function editBoard(id, change) {
+  await loadRank();
+  const pref = doc(db, "points", id), tref = doc(db, "tops", id);
   await runTransaction(db, async t => {
-    const F = (await t.get(fp)).data() || {}, T = (await t.get(tp)).data() || {};
-    const fn = { ...(F.names || {}) }; delete fn[id];
-    const tn = { ...(T.names || {}), [id]: name };
-    const Fo = { names: fn }, To = { names: tn };
-    for (const [ty] of BT) {
-      Fo[ty] = {}; To[ty] = {};
-      for (const k of ["day", "week", "month"]) {
-        const f = F[ty] && F[ty][k], c = T[ty] && T[ty][k];
-        if (c) To[ty][k] = c;
-        if (!f) continue;
-        const p = { ...f.pts }, v = p[id]; delete p[id];
-        Fo[ty][k] = { key: f.key, pts: p };
-        if (v) {
-          if (!c || c.key < f.key) To[ty][k] = { key: f.key, pts: { [id]: v } };
-          else if (c.key === f.key) To[ty][k] = { key: f.key, pts: { ...c.pts, [id]: Math.round(((c.pts[id] || 0) + v) * 100) / 100 } };
-        }
-      }
-    }
-    const top = (o, nm) => { const r = {}; for (const [ty] of BT) { r[ty] = {}; for (const k of ["day", "week", "month"]) if (o[ty] && o[ty][k]) r[ty][k] = { key: o[ty][k].key, top: Object.entries(o[ty][k].pts).filter(([, q]) => q > 0).sort((x, y) => y[1] - x[1] || (nm[x[0]] || "").localeCompare(nm[y[0]] || "", "ar")).slice(0, 3).map(([i]) => ({ id: i, name: nm[i] || "" })) }; } return r; };
-    t.set(fp, Fo); t.set(tp, To); t.set(ft, top(Fo, fn)); t.set(tt, top(To, tn));
+    const P = boardData((await t.get(pref)).data() || {});
+    change(P);
+    t.set(pref, P); t.set(tref, makeTops(P, partOf(id)));
   });
+}
+async function moveRanking(id, name, from, to) {
+  let kept = {};
+  await editBoard(from, P => { kept = { q: P.q[id], a: P.a[id], prog: P.prog[id] }; for (const m of [P.names, P.q, P.a, P.prog]) delete m[id]; });
+  await editBoard(to, P => { P.names[id] = name; for (const m of ["q", "a", "prog"]) if (kept[m] !== undefined) P[m][id] = kept[m]; });
+}
+async function rankApply(s, oldR, newR, reach) {
+  await editBoard(scopeOf(s), P => {
+    P.names[s.id] = s.name;
+    const m = P.q[s.id] = { ...(P.q[s.id] || {}) };
+    if (oldR) delete m[oldR.dayKey + "_" + oldR.type];
+    if (newR) m[newR.dayKey + "_" + newR.type] = newR.grade;
+    if (reach !== undefined) P.prog[s.id] = reach;
+  });
+}
+/* بعد حفظ المواظبة: changes = [الطالب، اليوم، الحالة أو null] */
+async function attApply(changes) {
+  const by = new Map();
+  changes.forEach(c => { const id = scopeOf(c[0]); by.set(id, [...(by.get(id) || []), c]); });
+  for (const [id, list] of by) await editBoard(id, P => list.forEach(([s, date, v]) => {
+    const m = P.a[s.id] = { ...(P.a[s.id] || {}) }, dk = date.replace(/-/g, "");
+    P.names[s.id] = s.name;
+    if (v) m[dk] = v; else delete m[dk];
+  }));
+}
+function viewRank(v) {
+  if (!mgr()) return;
+  const w = world === "institute" ? "institute" : "halaqa", box = h("div");
+  v.append(h("div", { class: "sec" }, h("h3", {}, w === "institute" ? "معيار متميزي المعهد" : "معيار متميزي الحلقات")), box);
+  loadRank().then(() => {
+    const c = rankCfg(w), inp = {};
+    const num = (k, l) => { inp[k] = h("input", { type: "number", min: 0, max: 100 }); inp[k].value = c[k]; return h("label", {}, l + " %", inp[k]); };
+    const merge = h("input", { type: "checkbox", style: "width:auto;margin-left:6px" }); merge.checked = c.merge;
+    const sv = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "حفظ المعيار");
+    sv.onclick = async () => {
+      const o = { merge: merge.checked };
+      for (const k in inp) o[k] = Math.max(0, Math.round(+inp[k].value || 0));
+      if (o.prog + o.grade + o.att !== 100) return toast("مجموع نسب المعيار يجب أن يكون 100.");
+      if (o.merge && o.hifz + o.rabt + o.muraja !== 100) return toast("مجموع نسب الأنواع يجب أن يكون 100.");
+      sv.disabled = true;
+      try { await setDoc(doc(db, "config", "rank"), { [w]: o }, { merge: true }); toast("تم الحفظ"); recountPoints(true).catch(() => {}); } catch (e) { toast("تعذر الحفظ."); }
+      sv.disabled = false;
+    };
+    box.append(h("div", { class: "card" }, h("b", {}, "بنود المعيار (0 يوقف البند)"), num("prog", "التقدم في المسار"), num("grade", "متوسط العلامة"), num("att", "الحضور")),
+      h("div", { class: "card" }, h("label", {}, merge, "إضافة ترتيب مجموع للحفظ والربط والمراجعة"), num("hifz", "نسبة الحفظ"), num("rabt", "نسبة الربط والتثبيت"), num("muraja", "نسبة المراجعة")), sv);
+  }).catch(() => box.append(empty("تعذر التحميل.")));
 }
 async function afterMove(id, old, to) {
   const patch = { halaqaId: to.halaqaId, halaqaUid: to.halaqaUid || "", siteId: to.mosqueId };
@@ -555,7 +625,7 @@ async function renameStudent(id, newName) {
     await runTransaction(db, async t => {
       const pr = doc(db, "points", sc), tr = doc(db, "tops", sc), P = (await t.get(pr)).data(), T = (await t.get(tr)).data();
       if (P && P.names && P.names[id]) t.update(pr, { ["names." + id]: newName });
-      if (T) { const nt = {}; for (const [ty] of BT) { nt[ty] = {}; for (const k of ["day", "week", "month"]) if (T[ty] && T[ty][k]) nt[ty][k] = { ...T[ty][k], top: (T[ty][k].top || []).map(x => x.id === id ? { ...x, name: newName } : x) }; } t.set(tr, nt); }
+      if (T) { const nt = {}; for (const ty of ["hifz", "rabt", "muraja", "all"]) { nt[ty] = {}; for (const k of ["day", "week", "month"]) if (T[ty] && T[ty][k]) nt[ty][k] = { ...T[ty][k], top: (T[ty][k].top || []).map(x => x.id === id ? { ...x, name: newName } : x) }; } t.set(tr, nt); }
     });
   } catch (e) {}
 }
@@ -705,8 +775,8 @@ function viewSettings(v) {
     const sec = (title, w, items) => v.append(h("details", { class: "card" }, h("summary", { style: "cursor:pointer;font-weight:700;padding:6px 0" }, title),
       ...items.map(([label, sub]) => h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => { if (w) world = w; if (sub[0] === "@") { sessionStorage.setItem("tb_ret", "1"); location.href = "admin.html?site=" + sub.slice(1); } else go("settings", sub); } }, label))));
     /* لوحة التحكم للضبط فقط؛ خدمات العمل اليومي في «الخدمات» */
-    sec("المعهد", "institute", [["المشرفون والحسابات", "@institute"], ["حسابات الطلاب", "accounts"], ["مسار الحفظ", "path"]]);
-    sec("الحلقات", "halaqa", [["المشرفون والحسابات", "@halaqa"], ["المساجد والحلقات", "manage"], ["حسابات الطلاب", "accounts"], ["مسار الحفظ", "path"]]);
+    sec("المعهد", "institute", [["المشرفون والحسابات", "@institute"], ["حسابات الطلاب", "accounts"], ["مسار الحفظ", "path"], ["معيار المتميزين", "rank"]]);
+    sec("الحلقات", "halaqa", [["المشرفون والحسابات", "@halaqa"], ["المساجد والحلقات", "manage"], ["حسابات الطلاب", "accounts"], ["مسار الحفظ", "path"], ["معيار المتميزين", "rank"]]);
     sec("عام", null, [["النسخ الاحتياطي", "backup"]]);
     v.append(h("a", { class: "btn", href: "admin.html", onclick: () => sessionStorage.setItem("tb_ret", "1"), style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
   }
@@ -917,17 +987,19 @@ async function viewAttendance(v) {
   };
   saveBtn.onclick = async () => {
     busy = true; count();
-    const date = dt.value, byId = new Map(studs.map(s => [s.id, s]));
+    const date = dt.value, byId = new Map(studs.map(s => [s.id, s])), done = [];
     /* كتابة لكل طالب على حدة: الدفعة الواحدة تتجاوز حد القراءات في القواعد */
     const res = await Promise.allSettled(Object.entries(pend).map(async ([id, k]) => {
       const s = byId.get(id), ref = doc(db, "attendance", date + "_" + id);
       if (k === null) await deleteDoc(ref);
       else await setDoc(ref, { studentId: id, studentName: s.name, date, status: k, halaqaId: s.halaqaId || "", halaqaUid: s.halaqaUid || "", ownerUid: s.ownerUid || "", world: s.world || "halaqa", siteId: s.siteId || "", by: me.uid, updatedAt: serverTimestamp() });
       if (k === null) delete saved[id]; else saved[id] = k;
+      done.push([s, date, k]);
       delete pend[id];
     }));
     busy = false;
     const bad = res.filter(r => r.status === "rejected").length;
+    attApply(done).catch(() => {}); /* المتميزون يتحدثون في الخلفية */
     toast(bad ? "تعذر حفظ " + bad + "، وبقيت معلّمة." : "تم حفظ المواظبة");
     draw();
   };
@@ -1397,11 +1469,12 @@ function followStudent(v, s) {
         else await addDoc(collection(db, "follow"), { ...d, type: ty, studentId: s.id, studentName: s.name, dayKey: dayKey(), date: today(), hijri: hijri(),
           halaqaId: s.halaqaId || "", halaqaUid: s.halaqaUid || "", siteId: s.siteId || "", ownerUid: s.ownerUid || "", world: s.world || "halaqa",
           by: me.uid, byName: me.name, createdAt: serverTimestamp() });
+        const reach = lastRecs ? reachOf([...lastRecs.filter(r => !rec || r.id !== rec.id), { ...d, type: ty }], P) : undefined;
         closeForm(); toast("تم الحفظ"); loadH();
         scrollTo({ top: fromY, behavior: "smooth" });
         /* المحفوظ الحالي والأوائل يتحدثان في الخلفية دون انتظار */
         if (ty === "hifz") Promise.resolve(syncMemo(s)).catch(() => {});
-        rankApply(s, rec || null, { ...d, type: ty, dayKey: rec ? rec.dayKey : dayKey() }).catch(() => {});
+        rankApply(s, rec || null, { ...d, type: ty, dayKey: rec ? rec.dayKey : dayKey() }, reach).catch(() => {});
       } catch (e) { toast("تعذر الحفظ. إن تكرر ذلك حدّث الصفحة."); sv.disabled = false; sv.textContent = "حفظ"; }
     };
   };
@@ -1583,57 +1656,32 @@ const dkDate = k => new Date(Date.UTC(Math.floor(k / 10000), Math.floor(k / 100)
 const dkInt = d => d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
 const periodKeys = k => { const d = dkDate(k); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 1) % 7); return { day: k, week: dkInt(d), month: Math.floor(k / 100) }; };
 const scopeOf = s => s.world === "institute" ? "institute" : (s.halaqaId || "none");
-async function rankApply(s, oldR, newR) {
-  const pref = doc(db, "points", scopeOf(s)), tref = doc(db, "tops", scopeOf(s));
-  await runTransaction(db, async t => {
-    const P = (await t.get(pref)).data() || {}, names = { ...(P.names || {}), [s.id]: s.name }, out = { names }, tops = {};
-    for (const [ty] of BT) {
-      out[ty] = {}; tops[ty] = {};
-      for (const per of ["day", "week", "month"]) {
-        let cur = P[ty] && P[ty][per] ? { key: P[ty][per].key, pts: { ...P[ty][per].pts } } : null;
-        for (const [rec, sign] of [[oldR, -1], [newR, 1]]) {
-          if (!rec || rec.type !== ty) continue;
-          const key = periodKeys(rec.dayKey)[per];
-          if (cur && cur.key > key) continue;
-          if (!cur || cur.key < key) { if (sign < 0) continue; cur = { key, pts: {} }; }
-          cur.pts[s.id] = Math.round(((cur.pts[s.id] || 0) + sign * ptsOf(rec)) * 100) / 100;
-          if (cur.pts[s.id] <= 0) delete cur.pts[s.id];
-        }
-        if (cur) {
-          out[ty][per] = cur;
-          tops[ty][per] = { key: cur.key, top: Object.entries(cur.pts).sort((x, y) => y[1] - x[1] || (names[x[0]] || "").localeCompare(names[y[0]] || "", "ar")).slice(0, 3).map(([id]) => ({ id, name: names[id] || "" })) };
-        }
-      }
-    }
-    t.set(pref, out); t.set(tref, tops);
-  });
-}
+let topTy = null; /* النوع المعروض في المتميزين */
 async function showBoards(box, s, fresh) {
-  const stf = me.role !== "student";
+  const stf = me.role !== "student", list = [].concat(s), part = list.some(x => x.world === "institute") ? "institute" : "halaqa";
   try {
-    const want = [["config", "general"], ...[].concat(s).map(x => [stf ? "points" : "tops", scopeOf(x)])];
+    const want = [["config", "general"], ["config", "rank"], ...list.map(x => [stf ? "points" : "tops", scopeOf(x)])];
     const cached = !fresh && want.every(([c, id]) => topDocs[c + "/" + id]);
     if (!cached && !fresh) box.replaceChildren(empty("جارٍ التحميل…"));
-    const [cfg, ...docs] = cached ? want.map(([c, id]) => topDocs[c + "/" + id]) : await Promise.all(want.map(([c, id]) => fetchTop(c, id)));
+    const [cfg, rank, ...docs] = cached ? want.map(([c, id]) => topDocs[c + "/" + id]) : await Promise.all(want.map(([c, id]) => fetchTop(c, id)));
+    RANK = rank;
     const on = Array.isArray(cfg.boards) ? cfg.boards : ["hifz", "rabt"], k = periodKeys(dayKey());
-    box.replaceChildren();
+    const types = [...(rankCfg(part).merge ? [["all", "الجميع معًا"]] : []), ...BT.filter(([ty]) => on.includes(ty) || ty === "muraja")];
+    const P = { names: {}, q: {}, a: {}, prog: {} };
+    if (stf) docs.forEach(d => { for (const m in P) Object.assign(P[m], d[m] || {}); });
+    const body = h("div"), tabs = h("div", { class: "row" });
+    const draw = () => {
+      if (!types.some(t => t[0] === topTy)) topTy = types[0][0];
+      tabs.replaceChildren(...types.map(([ty, lb]) => h("button", { class: "btn s" + (ty === topTy ? "" : " o"), onclick: () => { topTy = ty; draw(); } }, lb)));
+      body.replaceChildren(...PERS.map(([per, pl]) => {
+        const t = !stf && docs[0] && docs[0][topTy] && docs[0][topTy][per];
+        const rows = stf ? rankList(P, part, topTy, per).map(([id, sc]) => (P.names[id] || "") + " (" + sc + " من 100)") : t && t.key === k[per] ? t.top.map(x => x.name) : [];
+        return h("div", { class: "card" }, h("b", {}, pl), ...(rows.length ? rows.map((r, i) => h("div", {}, (i + 1) + ". " + r)) : [h("div", { class: "meta" }, "لا توجد متابعات.")]));
+      }));
+    };
+    draw();
+    box.replaceChildren(tabs, body);
     if (cached) setTimeout(() => showBoards(box, s, true));
-    /* عند اختيار أكثر من حلقة تُدمج نقاطها للفترة الحالية */
-    let d = docs[0] || {};
-    if (docs.length > 1) {
-      d = { names: Object.assign({}, ...docs.map(x => x.names || {})) };
-      BT.forEach(([ty]) => { d[ty] = {}; ["day", "week", "month"].forEach(per => { d[ty][per] = { key: k[per], pts: Object.assign({}, ...docs.map(x => x[ty] && x[ty][per] && x[ty][per].key === k[per] ? x[ty][per].pts : {})) }; }); });
-    }
-    const names = d.names || {};
-    BT.filter(([ty]) => on.includes(ty)).forEach(([ty, lb]) => {
-      const card = h("div", { class: "card" }, h("b", {}, "أوائل " + lb));
-      [["day", "اليوم"], ["week", "هذا الأسبوع"], ["month", "هذا الشهر"]].forEach(([per, pl]) => {
-        const cur = d[ty] && d[ty][per], ok = cur && cur.key === k[per];
-        const rows = !ok ? [] : stf ? Object.entries(cur.pts).sort((x, y) => y[1] - x[1] || (names[x[0]] || "").localeCompare(names[y[0]] || "", "ar")).slice(0, 3).map(([id, p]) => [names[id] || "", p]) : (cur.top || []).map(x => [x.name, null]);
-        card.append(h("div", { class: "meta", style: "margin-top:6px" }, pl + ":"), ...(rows.length ? rows.map((r, i) => h("div", {}, (i + 1) + ". " + r[0] + (r[1] != null ? " (" + r[1] + " نقطة)" : ""))) : [h("div", { class: "meta" }, "لا توجد متابعات.")]));
-      });
-      box.append(card);
-    });
   } catch (e) { if (!fresh) box.replaceChildren(empty("تعذر التحميل.")); }
 }
 
@@ -1689,40 +1737,31 @@ async function viewTop(v) {
 
 /* ---------- الدخول ---------- */
 /* إعادة حساب النقاط من سجلات المتابعة: مرة يوميًا عند فتح المدير للموقع */
-async function recountPoints() {
-  const today = dayKey(), mark = "tb_recount", k = periodKeys(today);
-  try { if (localStorage.getItem(mark) === String(today)) return; } catch (e) {}
-  const from = Math.min(k.week, k.month * 100 + 1);
-  const [rs, ss, ps] = await Promise.all([getDocs(query(collection(db, "follow"), where("dayKey", ">=", from))), getDocs(collection(db, "students")), getDocs(collection(db, "points"))]);
-  const studs = new Map(ss.docs.map(d => [d.id, { id: d.id, ...d.data() }])), boards = new Map();
-  const board = id => {
-    if (!boards.has(id)) {
-      const b = { names: {} };
-      for (const [ty] of BT) { b[ty] = {}; for (const per of ["day", "week", "month"]) b[ty][per] = { key: k[per], pts: {} }; }
-      boards.set(id, b);
-    }
-    return boards.get(id);
+async function recountPoints(force) {
+  const today = dayKey(), mark = "tb_recount2";
+  try { if (!force && localStorage.getItem(mark) === String(today)) return; } catch (e) {}
+  const from = sinceKey(), iso = String(from).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3");
+  const [rs, as, ss, ps] = await Promise.all([getDocs(query(collection(db, "follow"), where("dayKey", ">=", from))), getDocs(query(collection(db, "attendance"), where("date", ">=", iso))), getDocs(collection(db, "students")), getDocs(collection(db, "points"))]);
+  await loadRank(); await loadPaths();
+  const studs = new Map(ss.docs.map(d => [d.id, { id: d.id, ...d.data() }])), boards = new Map(), old = new Map(ps.docs.map(d => [d.id, d.data()]));
+  const board = s => {
+    const id = scopeOf(s);
+    if (!boards.has(id)) boards.set(id, { names: {}, q: {}, a: {}, prog: {} });
+    const b = boards.get(id); b.names[s.id] = s.name; return b;
   };
-  ps.docs.forEach(d => board(d.id));
-  rs.docs.forEach(d => {
-    const r = d.data(), s = studs.get(r.studentId);
-    if (!s || !BT.some(([ty]) => ty === r.type)) return;
-    const b = board(scopeOf(s)), rk = periodKeys(r.dayKey), v = ptsOf(r);
-    if (!(v > 0)) return;
-    b.names[s.id] = s.name;
-    for (const per of ["day", "week", "month"]) if (rk[per] === k[per]) b[r.type][per].pts[s.id] = Math.round(((b[r.type][per].pts[s.id] || 0) + v) * 100) / 100;
-  });
+  old.forEach((d, id) => { if (!boards.has(id)) boards.set(id, { names: {}, q: {}, a: {}, prog: {} }); });
+  rs.docs.forEach(d => { const r = d.data(), s = studs.get(r.studentId); if (s) (board(s).q[s.id] ||= {})[r.dayKey + "_" + r.type] = r.grade; });
+  as.docs.forEach(d => { const r = d.data(), s = studs.get(r.studentId); if (s) (board(s).a[s.id] ||= {})[r.date.replace(/-/g, "")] = r.status; });
+  /* التقدم محفوظ من قبل؛ وأول مرة يُحسب من كل سجلات الحفظ */
+  const known = id => [...old.values()].map(d => (d.prog || {})[id]).find(x => x !== undefined);
+  if (![...old.values()].some(d => d.prog)) {
+    const all = await getDocs(query(collection(db, "follow"), where("type", "==", "hifz"))), by = new Map();
+    all.docs.forEach(d => { const r = d.data(); by.set(r.studentId, [...(by.get(r.studentId) || []), r]); });
+    by.forEach((list, id) => { const s = studs.get(id); if (s) board(s).prog[id] = reachOf(list, pathOf(s.world)); });
+  } else studs.forEach(s => { const p = known(s.id); if (p !== undefined) board(s).prog[s.id] = p; });
   for (const [id, b] of boards) {
-    const tops = {};
-    for (const [ty] of BT) {
-      tops[ty] = {};
-      for (const per of ["day", "week", "month"]) {
-        const c = b[ty][per];
-        tops[ty][per] = { key: c.key, top: Object.entries(c.pts).sort((x, y) => y[1] - x[1] || b.names[x[0]].localeCompare(b.names[y[0]], "ar")).slice(0, 3).map(([sid]) => ({ id: sid, name: b.names[sid] })) };
-      }
-    }
     const w = writeBatch(db);
-    w.set(doc(db, "points", id), b); w.set(doc(db, "tops", id), tops);
+    w.set(doc(db, "points", id), b); w.set(doc(db, "tops", id), makeTops(b, partOf(id)));
     await w.commit();
   }
   try { localStorage.setItem(mark, String(today)); } catch (e) {}
