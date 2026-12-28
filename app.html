@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-13"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-15"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -1384,7 +1384,7 @@ function viewPath(v) {
     clean(); open = null; draw();
   };
   const picker = b => {
-    const sel = h("select", { style: "flex:1;margin:0" }, h("option", { value: "" }, name(b)));
+    const sel = h("select", { style: "flex:1;min-width:0;width:100%;margin:0" }, h("option", { value: "" }, name(b)));
     let full = false;
     const fill = () => {
       if (full) return; full = true;
@@ -1414,12 +1414,13 @@ function viewPath(v) {
       e > a ? at : "", e > a ? btn("تقسيم", () => { const k = Math.round(+at.value); if (!(k > a && k <= e)) return toast("اكتب آية بين " + (a + 1) + " و" + e); b.p.splice(i, 1, s + ":" + a + ":" + (k - 1), s + ":" + k + ":" + e); draw(); }) : ""));
   };
   const card = (b, no) => h("div", { class: "card", style: "padding:10px" },
-    h("div", { class: "row", style: "align-items:center;flex-wrap:nowrap;gap:6px" }, h("b", {}, no || ""), picker(b),
+    h("div", { class: "row", style: "align-items:center;flex-wrap:nowrap;gap:10px" }, h("b", {}, no || ""), picker(b)),
+    h("div", { class: "row", style: "justify-content:flex-end;gap:8px;margin-top:8px" },
       b.p.length ? btn(open === b ? "▲" : "▼", () => { open = open === b ? null : b; draw(); }) : "",
       b.off ? btn("↩ إعادة", () => { b.off = false; bl.splice(bl.indexOf(b), 1); bl.push(b); draw(); }) : btn("🗑", () => { if (b.p.length) b.off = true; else bl.splice(bl.indexOf(b), 1); open = null; draw(); }),
       b.off ? "" : btn("➕", () => { bl.splice(bl.indexOf(b) + 1, 0, { j: -1, p: [], off: false }); draw(); })),
     ...(open === b ? [h("small", {}, "يبدأ: " + label(b.p[0]) + " · ينتهي: " + label(b.p[b.p.length - 1])),
-      h("div", { class: "row" }, b.p.length > 1 ? btn("عكس السور", () => { b.p.reverse(); draw(); }) : "", b.j < 0 ? btn("إرجاع لجزئها", () => putBack(b)) : ""),
+      h("div", { class: "row" }, b.j < 0 ? btn("إرجاع لجزئها", () => putBack(b)) : ""),
       ...b.p.map((x, k) => part(b, x, k))] : []));
   const draw = () => {
     const on = bl.filter(b => !b.off), off = bl.filter(b => b.off);
@@ -1435,7 +1436,7 @@ function viewPath(v) {
     save.disabled = false;
   };
   v.append(h("div", { class: "sec" }, h("h3", {}, w === "institute" ? "ترتيب المعهد" : "ترتيب الحلقات")),
-    h("div", { class: "row" }, ...[1, 2].map(n => btn(n === 1 ? "30-29-28 ثم 1 إلى 27" : "30 إلى 26 ثم 1 إلى 25", () => { bl = copy(preset(n)); open = null; draw(); }))), save, box);
+    h("div", { class: "card" }, h("b", {}, "اختيار سريع"), ...[1, 2].map(n => h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => { bl = copy(preset(n)); open = null; draw(); } }, n === 1 ? "من جزء 30 إلى 28 ثم 1 إلى 27" : "من جزء 30 إلى 26 ثم 1 إلى 25"))), save, box);
   loadPaths().then(() => { bl = copy(blocksOf(w)); draw(); }).catch(() => toast("تعذر تحميل الترتيب."));
 }
 const ayahsOf = r => {
