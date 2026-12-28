@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-16"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-20"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -164,7 +164,19 @@ body.auth-page::before{content:"";position:absolute;inset:0;background-image:var
 .back-home{display:block;text-align:center;margin-top:18px;color:var(--gold-l);font-weight:500;text-decoration:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 nav button{position:relative}#bdg{position:absolute;top:4px;right:24%;background:var(--err);color:#fff;font-style:normal;font-size:.7rem;border-radius:10px;padding:0 6px}
+/* تفاعل عند اللمس */
+button,.btn,a,summary,select,.card[onclick]{-webkit-tap-highlight-color:transparent}
+button,.btn,summary,button.card,select,a.back-home{transition:transform .12s,filter .12s,box-shadow .12s,background-color .2s,color .2s}
+.tap:not(:disabled){transform:scale(.95)!important;filter:brightness(.88);box-shadow:0 0 0 4px rgba(172,123,10,.45)!important}
+button.card.tap{transform:scale(.98)!important}
+input:focus,select:focus,textarea:focus{outline:3px solid rgba(172,123,10,.55);outline-offset:1px}
+details[open]>:not(summary),#view>*{animation:rise .2s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tap{transform:none!important}}
 </style>
+<script>(function(){ /* تُبقي أثر الضغطة ظاهرًا حتى مع اللمسة السريعة */
+addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.closest("button,.btn,summary,select,a");if(!t||t.disabled)return;t.classList.add("tap");setTimeout(function(){t.classList.remove("tap")},180)},{passive:true});
+})();</script>
 </head>
 <body>
 <header><a href="app.html">‹ الحسابات والموافقات</a><img class="wm" src="wordmark-vector.svg" alt="معهد التابعين" width="72" height="36"></header>

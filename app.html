@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-16"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-20"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -164,7 +164,19 @@ body.auth-page::before{content:"";position:absolute;inset:0;background-image:var
 .back-home{display:block;text-align:center;margin-top:18px;color:var(--gold-l);font-weight:500;text-decoration:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 nav button{position:relative}#bdg{position:absolute;top:4px;right:24%;background:var(--err);color:#fff;font-style:normal;font-size:.7rem;border-radius:10px;padding:0 6px}
+/* تفاعل عند اللمس */
+button,.btn,a,summary,select,.card[onclick]{-webkit-tap-highlight-color:transparent}
+button,.btn,summary,button.card,select,a.back-home{transition:transform .12s,filter .12s,box-shadow .12s,background-color .2s,color .2s}
+.tap:not(:disabled){transform:scale(.95)!important;filter:brightness(.88);box-shadow:0 0 0 4px rgba(172,123,10,.45)!important}
+button.card.tap{transform:scale(.98)!important}
+input:focus,select:focus,textarea:focus{outline:3px solid rgba(172,123,10,.55);outline-offset:1px}
+details[open]>:not(summary),#view>*{animation:rise .2s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tap{transform:none!important}}
 </style>
+<script>(function(){ /* تُبقي أثر الضغطة ظاهرًا حتى مع اللمسة السريعة */
+addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.closest("button,.btn,summary,select,a");if(!t||t.disabled)return;t.classList.add("tap");setTimeout(function(){t.classList.remove("tap")},180)},{passive:true});
+})();</script>
 </head>
 <body class="app">
 <div id="app" hidden>
@@ -225,7 +237,12 @@ const ICONS = {"key": "<circle cx=\"8\" cy=\"15\" r=\"4\"/><path d=\"M11 12l9-9M
 const svg = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + "</svg>";
 const tile = (ic, lb, fn, soon) => { const b = h("b"); b.innerHTML = svg(ic); return h("button", { class: "tile" + (soon ? " soon" : ""), onclick: fn }, b, lb); };
 
-function go(t, s = null, a = null) { tab = t; sub = s; arg = a; render(); }
+let leaveGuard = null; /* تنبيه قبل ترك تغييرات لم تُحفظ */
+addEventListener("beforeunload", e => { if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ""; } });
+function go(t, s = null, a = null) {
+  if (leaveGuard && leaveGuard() && !confirm("توجد تغييرات لم تُحفظ. هل تتركها؟")) return;
+  leaveGuard = null; tab = t; sub = s; arg = a; render();
+}
 function render() {
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   const v = $("view"); v.replaceChildren();
@@ -788,11 +805,19 @@ async function studentForm(v, s) {
 }
 
 /* ---------- المواظبة ---------- */
+const attCache = {};
 async function viewAttendance(v) {
   if (me.role === "student") return myAttendance(v);
   clockBar(v);
-  let hs = [];
-  if (world === "halaqa" && me.role !== "institute") { try { hs = await loadHalaqat(); } catch (e) {} }
+  const ck = me.uid + ":" + world, wait = empty("جارٍ تحميل الأسماء…");
+  v.append(wait);
+  const getAll = () => Promise.all([world === "halaqa" && me.role !== "institute" ? loadHalaqat().catch(() => []) : [], loadStudents()]).then(r => attCache[ck] = r);
+  let first = attCache[ck] ? Promise.resolve(attCache[ck]) : getAll();
+  if (attCache[ck]) getAll().catch(() => {});
+  let hs, base;
+  try { [hs, base] = await first; } catch (e) { wait.textContent = "تعذر التحميل."; return; }
+  if (!wait.isConnected) return;
+  wait.remove();
   const off = new Set(hs.filter(x => x.suspended).map(x => x.id));
   hs = hs.filter(x => !x.suspended);
   const ms = [...new Map(hs.map(x => [x.mosqueId, x.mosqueName])).entries()];
@@ -803,46 +828,83 @@ async function viewAttendance(v) {
   fillH();
   const filt = world === "halaqa" && !["halaqa", "institute"].includes(me.role) ? [ms.length > 1 ? msel : "", hsel] : [];
   const sum = h("div", { class: "sum" }), list = h("div");
-  v.append(h("div", { class: "row" }, dt, ...filt), sum, list);
-  let studs = [], rec = {};
+  const saveBtn = h("button", { class: "btn", style: "width:100%" }), bar = h("div", { style: "position:sticky;top:8px;z-index:30;margin-bottom:8px" }, saveBtn);
+  const allBtn = h("button", { class: "btn s o", style: "width:100%;margin-bottom:8px" }, "الكل حاضر (لمن لم يُسجَّل)");
+  v.append(h("div", { class: "row" }, dt, ...filt), sum, allBtn, bar, list);
+  /* saved: المحفوظ في القاعدة، pend: تغييرات لم تُحفظ (null = إلغاء) */
+  let studs = base, saved = {}, pend = {}, ready = false, busy = false, turn = 0, lastDate = dt.value;
+  const cur = id => id in pend ? pend[id] : saved[id] || null;
+  const dirty = () => Object.keys(pend).length;
+  leaveGuard = () => list.isConnected && dirty() > 0;
   const rows = () => studs.filter(s => !off.has(s.halaqaId) && (!msel.value || s.mosqueId === msel.value) && (!hsel.value || s.halaqaId === hsel.value));
   const count = () => {
     const c = { present: 0, absent: 0, late: 0, excused: 0 }; const r = rows();
-    r.forEach(s => rec[s.id] && c[rec[s.id]]++);
+    r.forEach(s => cur(s.id) && c[cur(s.id)]++);
     const done = Object.values(c).reduce((a, b) => a + b, 0);
     sum.textContent = Object.keys(ST).map(k => ST[k][0] + " " + c[k]).join(" · ") + " · لم يُسجَّل " + (r.length - done);
+    bar.hidden = !dirty();
+    saveBtn.disabled = busy;
+    saveBtn.textContent = busy ? "جارٍ الحفظ…" : "حفظ المواظبة (التغييرات: " + dirty() + ")";
   };
+  const set = (id, val) => { if (val === (saved[id] || null)) delete pend[id]; else pend[id] = val; };
   const draw = () => {
     list.replaceChildren();
     const r = rows();
     if (!r.length) list.append(empty("لا يوجد طلاب."));
     r.forEach(s => {
-      const bs = h("div", { class: "st" });
-      Object.keys(ST).forEach(k => bs.append(h("button", { class: "sb " + ST[k][1] + (rec[s.id] === k ? " on" : ""), onclick: async () => {
+      const bs = h("div", { class: "st" }), card = h("div", { class: "card" }, h("b", {}, s.name), h("div", { class: "meta" }, s.halaqaName || ""), bs);
+      const paint = () => {
+        [...bs.children].forEach((x, i) => x.classList.toggle("on", Object.keys(ST)[i] === cur(s.id)));
+        card.style.border = s.id in pend ? "2px solid var(--gold)" : "";
+      };
+      Object.keys(ST).forEach(k => bs.append(h("button", { class: "sb " + ST[k][1], onclick: () => {
         if (!clk.ok || !dt.value) return toast("تعذر تحديد الوقت.");
-        try {
-          await setDoc(doc(db, "attendance", dt.value + "_" + s.id), { studentId: s.id, studentName: s.name, date: dt.value, status: k, halaqaId: s.halaqaId || "", halaqaUid: s.halaqaUid || "", ownerUid: s.ownerUid || "", world: s.world || "halaqa", siteId: s.siteId || "", by: me.uid, updatedAt: serverTimestamp() });
-          rec[s.id] = k;
-          [...bs.children].forEach((x, i) => x.classList.toggle("on", Object.keys(ST)[i] === k));
-          count();
-        } catch (e) { toast("تعذر الحفظ."); }
+        if (!ready || busy) return toast("انتظر قليلًا…");
+        set(s.id, cur(s.id) === k ? null : k); paint(); count();
       } }, ST[k][0])));
-      list.append(h("div", { class: "card" }, h("b", {}, s.name), h("div", { class: "meta" }, s.halaqaName || ""), bs));
+      paint();
+      list.append(card);
     });
     count();
   };
+  allBtn.onclick = () => {
+    if (!clk.ok || !dt.value || !ready || busy) return toast("انتظر قليلًا…");
+    rows().forEach(s => { if (!cur(s.id)) set(s.id, "present"); }); draw();
+  };
+  saveBtn.onclick = async () => {
+    busy = true; count();
+    const date = dt.value, byId = new Map(studs.map(s => [s.id, s]));
+    /* كتابة لكل طالب على حدة: الدفعة الواحدة تتجاوز حد القراءات في القواعد */
+    const res = await Promise.allSettled(Object.entries(pend).map(async ([id, k]) => {
+      const s = byId.get(id), ref = doc(db, "attendance", date + "_" + id);
+      if (k === null) await deleteDoc(ref);
+      else await setDoc(ref, { studentId: id, studentName: s.name, date, status: k, halaqaId: s.halaqaId || "", halaqaUid: s.halaqaUid || "", ownerUid: s.ownerUid || "", world: s.world || "halaqa", siteId: s.siteId || "", by: me.uid, updatedAt: serverTimestamp() });
+      if (k === null) delete saved[id]; else saved[id] = k;
+      delete pend[id];
+    }));
+    busy = false;
+    const bad = res.filter(r => r.status === "rejected").length;
+    toast(bad ? "تعذر حفظ " + bad + "، وبقيت معلّمة." : "تم حفظ المواظبة");
+    draw();
+  };
   const load = async () => {
-    list.replaceChildren(); rec = {};
+    const my = ++turn; saved = {}; pend = {}; ready = false; lastDate = dt.value; draw();
+    sum.textContent = "جارٍ تحميل الحضور…";
     try {
-      studs = await loadStudents();
       const c = collection(db, "attendance");
       const D = where("date", "==", dt.value);
       const qs = me.role === "halaqa" ? [query(c, where("halaqaUid", "==", me.uid), D)] : me.role === "institute" ? [query(c, where("siteId", "==", "institute"), D)] : me.role === "supervisor" ? sites().map(s => query(c, where("siteId", "==", s), D)) : [query(c, D)];
-      for (const q of qs) (await getDocs(q)).forEach(d => rec[d.data().studentId] = d.data().status);
-    } catch (e) { list.append(empty("تعذر التحميل.")); return; }
-    draw();
+      const res = await Promise.all(qs.map(q => getDocs(q)));
+      if (my !== turn) return;
+      res.forEach(r => r.forEach(d => saved[d.data().studentId] = d.data().status));
+    } catch (e) { if (my === turn) sum.textContent = "تعذر تحميل الحضور."; return; }
+    ready = true; draw();
   };
-  dt.onchange = load; hsel.onchange = draw; msel.onchange = () => { fillH(); draw(); }; load();
+  dt.onchange = () => {
+    if (dirty() && !confirm("توجد تغييرات لم تُحفظ. هل تتركها؟")) { dt.value = lastDate; return; }
+    load();
+  };
+  hsel.onchange = draw; msel.onchange = () => { fillH(); draw(); }; load();
 }
 async function myAttendance(v) {
   try {
@@ -1109,6 +1171,7 @@ async function todayMaps() {
   return { fol, att };
 }
 
+const folCache = {}; /* في الذاكرة فقط: تظهر الأسماء فورًا عند الرجوع للقائمة */
 async function viewFollow(v) {
   clockBar(v);
   v.append(h("div", { class: "sum" }, clk.ok ? hijri() : "—"));
@@ -1116,14 +1179,14 @@ async function viewFollow(v) {
   const q = h("input", { placeholder: "بحث باسم الطالب" }), list = h("div"), cnt = h("div", { class: "sum" });
   cnt.hidden = true;
   v.append(cnt, h("div", { class: "row" }, q), list);
-  let all, fol = {}, att = {};
-  try { all = await loadStudents(); } catch (e) { return list.append(empty("تعذر تحميل الطلاب.")); }
-  ({ fol, att } = await todayMaps());
+  const ck = me.uid + ":" + world + ":" + dayKey();
+  let { all = null, fol = {}, att = {} } = folCache[ck] || {};
   const off = s => !fol[s.id] && (att[s.id] === "absent" || att[s.id] === "excused");
-  if (clk.ok) {
+  const count = () => {
+    if (!clk.ok || !all) return;
     cnt.textContent = "تمت متابعة " + all.filter(s => fol[s.id]).length + " من " + all.length + (all.some(off) ? " · غائب أو متعذر " + all.filter(off).length : "");
     cnt.hidden = false;
-  }
+  };
   const draw = () => {
     list.replaceChildren();
     const t = q.value.trim();
@@ -1139,7 +1202,15 @@ async function viewFollow(v) {
         f ? h("b", { style: "color:var(--g);font-size:1.3rem" }, "✓") : gray ? h("span", { class: "pill " + (a === "absent" ? "no" : "ex") }, ST[a][0]) : "›"));
     });
   };
-  q.oninput = draw; draw();
+  q.oninput = () => all && draw();
+  if (all) { count(); draw(); } else list.append(empty("جارٍ تحميل الأسماء…"));
+  /* الأسماء والعلامات تُطلبان معًا، وتظهر الأسماء بمجرد وصولها */
+  const marks = todayMaps();
+  try { all = await loadStudents(); } catch (e) { if (!folCache[ck]) list.replaceChildren(empty("تعذر تحميل الطلاب.")); return; }
+  draw();
+  ({ fol, att } = await marks);
+  folCache[ck] = { all, fol, att };
+  count(); draw();
 }
 
 function followStudent(v, s) {
@@ -1578,7 +1649,7 @@ onAuthStateChanged(auth, async u => {
     world = worlds()[0] || "halaqa";
     await syncClock();
     $("app").hidden = false; render();
-    if (mgr()) recountPoints().catch(e => console.warn("recount", e));
+    if (mgr()) setTimeout(() => recountPoints().catch(e => console.warn("recount", e)), 20000); /* لا يزاحم تحميل الشاشات */
   } catch (e) { await signOut(auth); }
 });
 </script>
