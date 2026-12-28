@@ -647,11 +647,11 @@ function viewBackup(v) {
 function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
   if (mgr()) {
-    const sec = (title, w, items) => v.append(h("div", { class: "card" }, h("b", {}, title),
+    const sec = (title, w, items) => v.append(h("details", { class: "card" }, h("summary", { style: "cursor:pointer;font-weight:700;padding:6px 0" }, title),
       ...items.map(([label, sub]) => h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => { if (w) world = w; go("settings", sub); } }, label))));
     const own = [["الطلاب", "students"], ["المواظبة", "attendance"], ["المتابعة", "follow"], ["المتميزون", "top"], ["مسار الحفظ", "path"]];
-    sec("الحلقات", "halaqa", [["المساجد والحلقات", "manage"], ["عرض الحلقات", "halaqat"], ...own]);
     sec("المعهد", "institute", own);
+    sec("الحلقات", "halaqa", [["المساجد والحلقات", "manage"], ["عرض الحلقات", "halaqat"], ...own]);
     sec("عام", null, [["التقارير", "reports"], ["حسابات الطلاب", "accounts"], ["النسخ الاحتياطي", "backup"]]);
     v.append(h("a", { class: "btn", href: "admin.html", style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
   }
@@ -1239,6 +1239,11 @@ function followStudent(v, s) {
   const openForm = (type, rec) => {
     const ty = rec ? rec.type : type;
     if (!rec && !lastRecs) return toast("انتظر تحميل السجل ثم حاول.");
+    /* تسميع اليوم من النوع نفسه يُفتح للتعديل */
+    if (!rec) {
+      const done = lastRecs.find(r => r.type === type && r.dayKey === dayKey());
+      if (done) { if (!canEditRec(done)) return toast("سُجّل هذا النوع اليوم ولا تملك تعديله."); rec = done; }
+    }
     const P = pathOf(s.world), last = rec ? null : lastRecs.find(r => r.type === ty), E = rec || suggestFor(ty, lastRecs, P);
     paint(ty); formNew = !rec;
     const f = pair(E.fromS || 1, E.fromA || 1), t = pair(E.toS || E.fromS || 1, E.toA || E.fromA || 1);
@@ -1382,14 +1387,28 @@ function viewPath(v) {
     });
     open = null; draw();
   };
+  const tip = h("div", { style: "position:fixed;left:16px;right:16px;bottom:90px;z-index:20;background:var(--gold);color:#fff;padding:10px;border-radius:12px;text-align:center;font-weight:700;display:none" });
+  const paint = (el, on) => { el.style.background = on ? "var(--gold)" : ""; el.style.color = on ? "#fff" : ""; };
   const drag = i => {
-    const g = h("button", { class: "btn s o", style: "touch-action:none;cursor:grab" }, "☰");
+    const g = h("button", { class: "btn s o", style: "touch-action:none;cursor:grab;user-select:none" }, "☰");
     g.onpointerdown = e => {
       e.preventDefault(); g.setPointerCapture(e.pointerId);
-      const card = g.closest("[data-i]"); card.style.opacity = ".5";
-      g.onpointermove = m => { if (m.clientY < 90) scrollBy(0, -14); else if (m.clientY > innerHeight - 110) scrollBy(0, 14); };
-      g.onpointerup = u => { const t = document.elementFromPoint(u.clientX, u.clientY)?.closest("[data-i]"); g.onpointermove = g.onpointerup = null; card.style.opacity = ""; if (t) move(bl, i, +t.dataset.i); };
-      g.onpointercancel = () => { g.onpointermove = g.onpointerup = null; card.style.opacity = ""; };
+      const card = g.closest("[data-i]"); let t = null;
+      paint(card, true); paint(g, true);
+      const clear = () => { if (t) t.style.borderTop = t.style.borderBottom = ""; };
+      const end = () => { clear(); paint(card, false); paint(g, false); tip.style.display = "none"; g.onpointermove = g.onpointerup = g.onpointercancel = null; };
+      tip.textContent = "تنقل: " + name(bl[i]); tip.style.display = "block";
+      g.onpointermove = m => {
+        if (m.clientY < 90) scrollBy(0, -14); else if (m.clientY > innerHeight - 150) scrollBy(0, 14);
+        const n = document.elementFromPoint(m.clientX, m.clientY)?.closest("[data-i]");
+        clear(); t = n && n !== card ? n : null;
+        if (!t) { tip.textContent = "تنقل: " + name(bl[i]); return; }
+        const k = +t.dataset.i;
+        t.style[k > i ? "borderBottom" : "borderTop"] = "6px solid var(--gold)";
+        tip.textContent = name(bl[i]) + " سيوضع " + (k > i ? "بعد " : "قبل ") + name(bl[k]);
+      };
+      g.onpointerup = () => { const k = t ? +t.dataset.i : i; end(); if (k !== i) move(bl, i, k); };
+      g.onpointercancel = end;
     };
     return g;
   };
@@ -1405,12 +1424,40 @@ function viewPath(v) {
       b.j > 0 ? btn("إخراج", () => extract(b, [x])) : "", b.j > 0 && all.length > 1 ? btn("إخراج السورة كاملة", () => extract(b, all)) : "",
       e > a ? at : "", e > a ? btn("تقسيم", () => { const k = Math.round(+at.value); if (!(k > a && k <= e)) return toast("اكتب آية بين " + (a + 1) + " و" + e); b.p.splice(i, 1, s + ":" + a + ":" + (k - 1), s + ":" + k + ":" + e); draw(); }) : ""));
   };
-  const draw = () => box.replaceChildren(...bl.map((b, i) => h("div", { class: "card", "data-i": i },
-    h("div", { class: "between" }, drag(i), h("b", {}, name(b)), h("div", { class: "row" }, btn("↑", () => move(bl, i, i - 1)), btn("↓", () => move(bl, i, i + 1)))),
-    moveTo(b, i),
-    h("div", { class: "row" }, b.p.length > 1 ? btn("عكس السور", () => { b.p.reverse(); draw(); }) : "", btn(open === b ? "إغلاق" : "تخصيص", () => { open = open === b ? null : b; draw(); }), b.j < 0 ? btn("إرجاع لجزئها", () => putBack(b)) : ""),
-    h("small", {}, "يبدأ: " + label(b.p[0]) + " · ينتهي: " + label(b.p[b.p.length - 1])),
-    ...(open === b ? b.p.map((x, k) => part(b, x, k)) : []))));
+  /* نقل سريع: اختر ماذا، ثم أين */
+  const what = h("select"), where = h("select"), quick = h("div", { class: "card" });
+  const fill = () => {
+    what.replaceChildren(h("option", { value: "" }, "١- اختر جزءًا أو سورة"),
+      h("optgroup", { label: "الأجزاء والبطاقات" }, ...bl.map((b, k) => h("option", { value: "c" + k }, name(b)))),
+      h("optgroup", { label: "السور" }, ...SUR.slice(1).map((x, k) => h("option", { value: "s" + (k + 2) }, x[0]))));
+    where.replaceChildren(h("option", { value: "" }, "٢- ضعه بعد…"), ...bl.map((b, k) => h("option", { value: k }, name(b))));
+  };
+  const go2 = h("button", { class: "btn", style: "width:100%;margin-top:8px" }, "انقل");
+  go2.onclick = () => {
+    if (!what.value || where.value === "") return toast("اختر ماذا تنقل وأين تضعه.");
+    const anchor = bl[+where.value], n = +what.value.slice(1);
+    let item;
+    if (what.value[0] === "c") item = bl[n];
+    else {
+      const list = bl.flatMap(c => c.p).filter(x => num(x)[0] === n).sort((x, y) => num(x)[1] - num(y)[1]);
+      bl.forEach(c => c.p = c.p.filter(x => !list.includes(x)));
+      item = { j: -1, p: list };
+    }
+    if (item === anchor) return toast("اختر موضعًا آخر.");
+    bl = bl.filter(c => c !== item);
+    const at = bl.indexOf(anchor);
+    bl.splice(at + 1, 0, item);
+    bl = bl.filter(c => c.p.length); open = null; draw(); toast("تم النقل، لا تنس الحفظ.");
+  };
+  quick.append(h("b", {}, "نقل سريع"), what, where, go2);
+  const draw = () => {
+    box.replaceChildren(...bl.map((b, i) => {
+      const head = h("div", { style: "flex:1;cursor:pointer", onclick: () => { open = open === b ? null : b; draw(); } }, h("b", {}, name(b)), h("div", {}, h("small", {}, label(b.p[0]) + " ← " + label(b.p[b.p.length - 1]))));
+      return h("div", { class: "card", "data-i": i }, h("div", { class: "between", style: "gap:10px" }, drag(i), head, h("span", {}, open === b ? "▲" : "▼")),
+        ...(open === b ? [moveTo(b, i), h("div", { class: "row" }, b.p.length > 1 ? btn("عكس السور", () => { b.p.reverse(); draw(); }) : "", b.j < 0 ? btn("إرجاع لجزئها", () => putBack(b)) : ""), ...b.p.map((x, k) => part(b, x, k))] : []));
+    }));
+    fill();
+  };
   const save = h("button", { class: "btn", style: "width:100%;margin:10px 0" }, "حفظ الترتيب");
   save.onclick = async () => {
     save.disabled = true;
@@ -1418,7 +1465,7 @@ function viewPath(v) {
     save.disabled = false;
   };
   v.append(h("div", { class: "sec" }, h("h3", {}, w === "institute" ? "ترتيب المعهد" : "ترتيب الحلقات")),
-    h("div", { class: "row" }, ...[1, 2].map(n => btn(n === 1 ? "30-29-28 ثم 1 إلى 27" : "30 إلى 26 ثم 1 إلى 25", () => { bl = preset(n); open = null; draw(); }))), save, box);
+    h("div", { class: "row" }, ...[1, 2].map(n => btn(n === 1 ? "30-29-28 ثم 1 إلى 27" : "30 إلى 26 ثم 1 إلى 25", () => { bl = preset(n); open = null; draw(); }))), quick, save, box, tip);
   loadPaths().then(() => { bl = blocksOf(w).map(b => ({ j: b.j, p: [...b.p] })); draw(); }).catch(() => toast("تعذر تحميل الترتيب."));
 }
 const ayahsOf = r => {
