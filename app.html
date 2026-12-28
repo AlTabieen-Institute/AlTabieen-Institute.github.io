@@ -203,7 +203,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { path: "مسار الحفظ", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -238,7 +238,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => go(tab === "settings" ? "settings" : "services");
@@ -440,7 +440,7 @@ async function reqTransfer(s, v) {
   const sel = h("select", {}, h("option", { value: "" }, "— اختر الحلقة الجديدة —"), ...hs.map(x => h("option", { value: x.id }, (x.mosqueName || "") + " — " + x.name)));
   const ok = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "إرسال طلب النقل");
   v.replaceChildren(h("div", { class: "card" }, h("b", {}, "نقل الطالب: " + s.name), h("div", { class: "meta" }, "من: " + (s.mosqueName || "") + " — " + (s.halaqaName || "")), h("label", {}, "إلى", sel),
-    h("div", { class: "meta" }, "النقل إلى مسجد آخر يوافق عليه المدير أو الأدمن فقط."), ok,
+    h("div", { class: "meta" }, "النقل إلى مسجد آخر يوافق عليه المدير فقط."), ok,
     h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: () => go("services", "students") }, "إلغاء")));
   ok.onclick = async () => {
     const t = hs.find(x => x.id === sel.value); if (!t) return toast("اختر الحلقة.");
@@ -473,7 +473,7 @@ function applyCard(d, title, lines, apply, blocked) {
 function reqCardTransfer(d) {
   const x = d.data();
   return applyCard(d, "طلب نقل: " + x.studentName,
-    ["من: " + x.from + " ← إلى: " + x.to.mosqueName + " — " + x.to.halaqaName, "مقدّم الطلب: " + x.requesterName + (x.cross ? " · للمدير والأدمن فقط" : "")],
+    ["من: " + x.from + " ← إلى: " + x.to.mosqueName + " — " + x.to.halaqaName, "مقدّم الطلب: " + x.requesterName + (x.cross ? " · للمدير فقط" : "")],
     r => doTransfer(r), x.cross && !mgr());
 }
 function reqCardRename(d) {
@@ -514,8 +514,8 @@ async function reqRename(s) {
   catch (e) { toast("تعذر الإرسال."); }
 }
 async function reqPw(s) {
-  if (!confirm("رفع طلب إعادة تعيين كلمة مرور حساب " + s.name + " إلى الأدمن؟")) return;
-  try { await addDoc(RQ(), { type: "pwreset", status: "pending", studentId: s.id, studentName: s.name, login: s.ownerLogin || "", siteId: "admin", world: s.world || "halaqa", requesterUid: me.uid, requesterName: me.name, seen: false, createdAt: serverTimestamp() }); toast("أُرسل الطلب إلى الأدمن"); }
+  if (!confirm("رفع طلب إعادة تعيين كلمة مرور حساب " + s.name + " إلى مسؤول الموقع؟")) return;
+  try { await addDoc(RQ(), { type: "pwreset", status: "pending", studentId: s.id, studentName: s.name, login: s.ownerLogin || "", siteId: "admin", world: s.world || "halaqa", requesterUid: me.uid, requesterName: me.name, seen: false, createdAt: serverTimestamp() }); toast("أُرسل الطلب إلى مسؤول الموقع"); }
   catch (e) { toast("تعذر الإرسال."); }
 }
 function reqCardBirth(d) {
@@ -590,7 +590,7 @@ function viewBackup(v) {
       try { await backup(); toast("تم تنزيل النسخة الاحتياطية"); } catch (err) { toast("تعذر إنشاء النسخة."); }
       e.target.disabled = false;
     } }, "تنزيل نسخة احتياطية")));
-  if (me.role !== "admin") return v.append(h("p", { class: "empty" }, "استعادة النسخ للأدمن فقط."));
+  if (me.role !== "admin") return v.append(h("p", { class: "empty" }, "استعادة النسخ لمسؤول الموقع فقط."));
   const cl = h("div", { class: "card" }), clOut = h("div", { class: "meta" });
   const cbtn = h("button", { class: "btn no", style: "width:100%;margin-top:12px" }, "فحص وحذف البيانات القديمة");
   cbtn.onclick = async () => {
@@ -609,7 +609,7 @@ function viewBackup(v) {
     } catch (e) { toast("تعذر التنظيف."); }
     cbtn.disabled = false;
   };
-  cl.append(h("b", {}, "تنظيف البيانات القديمة (للأدمن فقط)"), h("div", { class: "meta" }, "يحذف سجلات المتابعة بالصيغة القديمة، وسجلات النقاط والأوائل القديمة التي لم تعد مستخدمة. ولا يمس الطلاب ولا المواظبة."), cbtn, clOut);
+  cl.append(h("b", {}, "تنظيف البيانات القديمة (لمسؤول الموقع فقط)"), h("div", { class: "meta" }, "يحذف سجلات المتابعة بالصيغة القديمة، وسجلات النقاط والأوائل القديمة التي لم تعد مستخدمة. ولا يمس الطلاب ولا المواظبة."), cbtn, clOut);
   v.append(cl);
   const box = h("div"), fi = h("input", { type: "file", accept: ".json" }); fi.hidden = true;
   fi.onchange = async () => {
@@ -640,7 +640,7 @@ function viewBackup(v) {
       h("div", { class: "meta", style: "margin-top:10px" }, "فترة المواظبة (اختياري):"),
       h("div", { class: "row" }, h("label", {}, "من", df), h("label", {}, "إلى", dt)), run));
   };
-  v.append(h("div", { class: "card" }, h("b", {}, "استعادة نسخة احتياطية (للأدمن فقط)"),
+  v.append(h("div", { class: "card" }, h("b", {}, "استعادة نسخة احتياطية (لمسؤول الموقع فقط)"),
     h("div", { class: "meta" }, "تُكتب السجلات المختارة فوق المطابقة لها، ولا يُحذف شيء. ولا تُنشأ بها حسابات دخول جديدة."),
     fi, h("button", { class: "btn o", style: "width:100%;margin-top:12px", onclick: () => fi.click() }, "اختيار ملف النسخة")), box);
 }
@@ -651,6 +651,7 @@ function viewSettings(v) {
     v.append(h("a", { class: "btn", href: "admin.html", style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
   }
   if (mgr()) v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "backup") }, "النسخ الاحتياطي"));
+  if (mgr()) v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "path") }, "مسار الحفظ"));
   const u = auth.currentUser;
   if (u && u.providerData.some(p => p.providerId === "password")) {
     const cur = h("input", { type: "password", autocomplete: "current-password" }), nw = h("input", { type: "password", autocomplete: "new-password" });
@@ -974,7 +975,7 @@ async function viewAccounts(v) {
   let cc = ""; try { const d = await getDoc(doc(db, "config", "general")); cc = d.exists() ? d.data().countryCode || "" : ""; } catch (e) {}
   const box = h("div"); v.append(box);
   let studs; try { studs = (await loadStudents()).filter(s => !s.ownerUid); } catch (e) { return box.append(empty("تعذر تحميل الطلاب.")); }
-  if (!cc) box.append(h("div", { class: "sum" }, "لم يحدد الأدمن رمز الدولة بعد، فلن تُرسل الرسائل إلا للأرقام المكتوبة برمز دولي (+)."));
+  if (!cc) box.append(h("div", { class: "sum" }, "لم يحدد مسؤول الموقع رمز الدولة بعد، فلن تُرسل الرسائل إلا للأرقام المكتوبة برمز دولي (+)."));
   if (!studs.length) return box.append(empty("كل الطلاب مرتبطون بحسابات."));
   box.append(h("div", { class: "meta", style: "margin-bottom:8px" }, "طلاب بلا حساب: " + studs.length));
   studs.forEach(s => {
@@ -990,7 +991,7 @@ async function viewAccounts(v) {
         const num = normPhone(s.gphone || s.phone, cc), lk = { class: "btn s", style: "text-decoration:none;text-align:center" };
         card.replaceChildren(h("b", {}, s.name + " — تم إنشاء الحساب"), h("div", { class: "meta" }, "تظهر هذه البيانات الآن فقط ولا تُحفظ:"),
           h("div", { class: "card", style: "direction:ltr;text-align:left" }, "user: " + user, h("br"), "pass: " + pw),
-          num ? h("div", { class: "row" }, h("a", { ...lk, href: "https://wa.me/" + num + "?text=" + encodeURIComponent(msg), target: "_blank", rel: "noopener" }, "واتساب"), h("a", { ...lk, class: "btn s o", href: "sms:+" + num + "?body=" + encodeURIComponent(msg) }, "رسالة نصية")) : h("div", { class: "meta" }, "لا يمكن الإرسال: الرقم بلا رمز دولة، وبانتظار تحديد الأدمن للرمز."));
+          num ? h("div", { class: "row" }, h("a", { ...lk, href: "https://wa.me/" + num + "?text=" + encodeURIComponent(msg), target: "_blank", rel: "noopener" }, "واتساب"), h("a", { ...lk, class: "btn s o", href: "sms:+" + num + "?body=" + encodeURIComponent(msg) }, "رسالة نصية")) : h("div", { class: "meta" }, "لا يمكن الإرسال: الرقم بلا رمز دولة، وبانتظار تحديد مسؤول الموقع للرمز."));
       } catch (e) { toast("تعذر إنشاء الحساب."); b.disabled = false; }
     };
     box.append(card);
@@ -1195,10 +1196,12 @@ function followStudent(v, s) {
     drawAtt(); refreshGate();
   };
 
+  let lastRecs = null;
   const loadH = async () => {
+    lastRecs = null;
     hist.replaceChildren(empty("جارٍ التحميل…"));
     let recs;
-    try { recs = (await getDocs(fq(s.id, s))).docs.map(d => ({ id: d.id, ...d.data() })).sort(newer); }
+    try { recs = (await getDocs(fq(s.id, s))).docs.map(d => ({ id: d.id, ...d.data() })).sort(newer); await loadPaths(); lastRecs = recs; }
     catch (e) { return hist.replaceChildren(empty("تعذر تحميل السجل.")); }
     hist.replaceChildren();
     if (!recs.length) return hist.append(empty("لا توجد متابعات بعد."));
@@ -1223,7 +1226,7 @@ function followStudent(v, s) {
   };
 
   const pair = (s0, a0) => {
-    const ss = h("select", {}, ...SUR.map(([n], i) => h("option", { value: i + 1 }, (i + 1) + " - " + n)));
+    const ss = h("select", {}, ...pathOf(s.world).map((n, i) => h("option", { value: n }, (i + 1) + " - " + SUR[n - 1][0])));
     const aa = h("select");
     const fill = a => { const n = SUR[ss.value - 1][1]; aa.replaceChildren(...Array.from({ length: n }, (_, i) => h("option", { value: i + 1 }, i + 1))); aa.value = Math.min(a || 1, n); };
     ss.value = s0; fill(a0);
@@ -1231,31 +1234,44 @@ function followStudent(v, s) {
   };
 
   const openForm = (type, rec) => {
-    const E = rec || {}, ty = rec ? rec.type : type;
+    const ty = rec ? rec.type : type;
+    if (!rec && !lastRecs) return toast("انتظر تحميل السجل ثم حاول.");
+    const P = pathOf(s.world), last = rec ? null : lastRecs.find(r => r.type === ty), E = rec || suggestFor(ty, lastRecs, P);
     paint(ty); formNew = !rec;
     const f = pair(E.fromS || 1, E.fromA || 1), t = pair(E.toS || E.fromS || 1, E.toA || E.fromA || 1);
-    let touched = !!rec;   // «إلى» تتبع «من» ما لم يعدّلها المستخدم
+    let touched = !!rec || !!E.again || ty !== "hifz";
+    const min = ty === "hifz" ? hifzMin(rec ? lastRecs.slice(lastRecs.findIndex(r => r.id === rec.id) + 1) : lastRecs, P) : null;
+    const before = (S, A) => !!min && (P.indexOf(S) < P.indexOf(min.fromS) || (S === min.fromS && A < min.fromA));
+    const lock = () => [f, t].forEach(x => {
+      [...x.ss.options].forEach(o => o.disabled = before(+o.value, SUR[o.value - 1][1]));
+      [...x.aa.options].forEach(o => o.disabled = before(+x.ss.value, +o.value));
+      if (before(+x.ss.value, +x.aa.value) && +x.ss.value === min.fromS) x.aa.value = min.fromA;
+    });   // «إلى» تتبع «من» ما لم يعدّلها المستخدم
     const sync = () => { if (!touched) { t.ss.value = f.ss.value; t.fill(+f.aa.value); } };
-    f.ss.onchange = () => { f.fill(1); sync(); };
-    f.aa.onchange = sync;
-    t.ss.onchange = () => { touched = true; t.fill(1); };
+    f.ss.onchange = () => { f.fill(1); lock(); sync(); lock(); };
+    f.aa.onchange = () => { sync(); lock(); };
+    t.ss.onchange = () => { touched = true; t.fill(1); lock(); };
     t.aa.onchange = () => { touched = true; };
     const gs = h("select", {}, h("option", { value: "" }, "— اختر العلامة —"), ...GR.map((l, i) => h("option", { value: i }, i + ".0 - " + l)));
     gs.value = rec ? String(rec.grade) : "";
     const note = h("textarea", { rows: 2, maxlength: 300 }); note.value = E.note || "";
     const sv = h("button", { class: "btn", style: "width:100%;margin-top:18px" }, "حفظ");
     formBox.replaceChildren(h("div", { class: "card", style: "border-top:4px solid var(--g)" }, h("b", {}, FT[ty] + (rec ? " — تعديل" : "")),
+      E.again ? h("div", { class: "sum", style: "color:var(--err);font-weight:700" }, "إعادة: " + rng(last) + "، الدرجة السابقة " + last.grade + " من 10") : "",
       h("label", {}, "من", h("div", { class: "row" }, f.ss, f.aa)),
       h("label", {}, "إلى", h("div", { class: "row" }, t.ss, t.aa)),
       h("label", {}, "العلامة", gs),
       h("label", {}, "ملاحظة (اختياري)", note),
       sv, h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: closeForm }, "إلغاء")));
     formBox.scrollIntoView({ behavior: "smooth" });
+    lock();
     sv.onclick = async () => {
       if (!clk.ok) return toast("تعذر تحديد الوقت.");
       const d = { fromS: +f.ss.value, fromA: +f.aa.value, toS: +t.ss.value, toA: +t.aa.value, grade: gs.value === "" ? -1 : +gs.value, note: note.value.trim() };
       if (d.grade < 0) return toast("اختر العلامة.");
-      if (d.toS < d.fromS || (d.toS === d.fromS && d.toA < d.fromA)) return toast("«إلى» يجب أن تكون بعد «من».");
+      if (P.indexOf(d.toS) < P.indexOf(d.fromS) && !(rec && d.fromS === rec.fromS && d.toS === rec.toS) || (d.toS === d.fromS && d.toA < d.fromA)) return toast("«إلى» يجب أن تكون بعد «من».");
+      if (before(d.fromS, d.fromA)) return toast("لا يمكن الرجوع إلى آيات نجح فيها الطالب في الحفظ.");
+      d.ayahs = rec && ["fromS", "fromA", "toS", "toA"].every(k => d[k] === rec[k]) ? ayahsOf(rec) : countPath(d, P);
       sv.disabled = true;
       try {
         if (rec) await updateDoc(doc(db, "follow", rec.id), { ...d, editedBy: me.uid, editedByName: me.name, editedAt: serverTimestamp() });
@@ -1277,7 +1293,80 @@ function followStudent(v, s) {
 
 /* ---------- الأوائل: حفظ / ربط وتثبيت / مراجعة (كل نوع على حدة) ---------- */
 const BT = [["hifz", "الحفظ"], ["rabt", "الربط والتثبيت"], ["muraja", "المراجعة"]];
+/* ---------- مسار الحفظ ---------- */
+const MUSHAF = Array.from({ length: 114 }, (_, i) => i + 1);
+let PATHS = {};
+const loadPaths = async () => { const d = await getDoc(doc(db, "config", "path")); PATHS = d.exists() ? d.data() : {}; };
+const pathOf = w => { const p = PATHS[w === "institute" ? "institute" : "halaqa"]; return Array.isArray(p) && p.length === 114 && new Set(p).size === 114 ? p : MUSHAF; };
+const countPath = (r, p) => {
+  if (r.fromS === r.toS) return r.toA - r.fromA + 1;
+  let n = SUR[r.fromS - 1][1] - r.fromA + 1;
+  for (let k = p.indexOf(r.fromS) + 1; k < p.indexOf(r.toS); k++) n += SUR[p[k] - 1][1];
+  return n + r.toA;
+};
+/* المقطع المقترح من آخر تسميع: نجاح (5 فما فوق) يتقدم، وإلا إعادة */
+const suggest = (last, p) => {
+  if (!last) return { fromS: p[0], fromA: 1, toS: p[0], toA: 1 };
+  if (last.grade < 5) return { fromS: last.fromS, fromA: last.fromA, toS: last.toS, toA: last.toA, again: true };
+  let S = last.toS, A = last.toA + 1;
+  if (A > SUR[S - 1][1]) { const nx = p[p.indexOf(S) + 1]; if (nx) { S = nx; A = 1; } else A = SUR[S - 1][1]; }
+  return { fromS: S, fromA: A, toS: S, toA: A };
+};
+/* الربط: من آخر ربط ناجح إلى آخر حفظ ناجح. المراجعة: كل ما نجح في الربط. الرسوب يعيد المقطع نفسه */
+const suggestFor = (ty, recs, p) => {
+  const of = t => recs.filter(r => r.type === t), last = of(ty)[0];
+  if (ty === "hifz") {
+    const m = hifzMin(recs, p);
+    if (!m) return suggest(last, p);
+    return last && last.grade < 5 && p.indexOf(last.fromS) * 1000 + last.fromA >= p.indexOf(m.fromS) * 1000 + m.fromA ? suggest(last, p) : m;
+  }
+  if (last && last.grade < 5) return suggest(last, p);
+  const pos = (S, A) => p.indexOf(S) * 1000 + A, passed = t => of(t).filter(r => r.grade >= 5);
+  const far = l => l.reduce((m, r) => !m || pos(r.toS, r.toA) > pos(m.toS, m.toA) ? r : m, null);
+  const first = { fromS: p[0], fromA: 1, toS: p[0], toA: 1 };
+  if (ty === "rabt") {
+    const hz = far(passed("hifz")), rb = far(passed("rabt"));
+    if (!hz) return first;
+    if (!rb) return { ...first, toS: hz.toS, toA: hz.toA };
+    if (pos(hz.toS, hz.toA) > pos(rb.toS, rb.toA)) return { fromS: rb.toS, fromA: rb.toA, toS: hz.toS, toA: hz.toA };
+    return { fromS: last.fromS, fromA: last.fromA, toS: last.toS, toA: last.toA };
+  }
+  const list = passed("rabt"), end = far(list);
+  if (!end) return first;
+  const start = list.reduce((m, r) => pos(r.fromS, r.fromA) < pos(m.fromS, m.fromA) ? r : m);
+  return { fromS: start.fromS, fromA: start.fromA, toS: end.toS, toA: end.toA };
+};
+/* أول موضع مسموح للحفظ: بعد أبعد آية نجح فيها */
+const hifzMin = (recs, p) => {
+  const pos = (S, A) => p.indexOf(S) * 1000 + A;
+  const far = recs.filter(r => r.type === "hifz" && r.grade >= 5).reduce((m, r) => !m || pos(r.toS, r.toA) > pos(m.toS, m.toA) ? r : m, null);
+  return far ? suggest(far, p) : null;
+};
+function viewPath(v) {
+  if (!mgr()) return;
+  let w = "halaqa", p = [];
+  const box = h("div"), tabs = h("div", { class: "row" });
+  const move = (i, j) => { if (j < 0 || j > 113 || isNaN(j)) return draw(); p.splice(j, 0, p.splice(i, 1)[0]); draw(); };
+  const draw = () => box.replaceChildren(...p.map((n, i) => {
+    const pos = h("input", { type: "number", min: 1, max: 114, style: "width:72px" }); pos.value = i + 1; pos.onchange = () => move(i, Math.round(+pos.value) - 1);
+    return h("div", { class: "card between" }, pos, h("b", {}, SUR[n - 1][0]), h("div", { class: "row" }, h("button", { class: "btn s o", onclick: () => move(i, i - 1) }, "↑"), h("button", { class: "btn s o", onclick: () => move(i, i + 1) }, "↓")));
+  }));
+  const pick = x => {
+    w = x; p = [...pathOf(w)]; draw();
+    tabs.replaceChildren(...[["halaqa", "ترتيب الحلقات"], ["institute", "ترتيب المعهد"]].map(([k, l]) => h("button", { class: "btn s" + (k === w ? "" : " o"), onclick: () => pick(k) }, l)));
+  };
+  const save = h("button", { class: "btn", style: "width:100%;margin:10px 0" }, "حفظ الترتيب");
+  save.onclick = async () => {
+    save.disabled = true;
+    try { await setDoc(doc(db, "config", "path"), { [w]: p }, { merge: true }); PATHS[w] = [...p]; toast("تم حفظ الترتيب"); } catch (e) { toast("تعذر الحفظ."); }
+    save.disabled = false;
+  };
+  v.append(tabs,
+    h("div", { class: "row" }, h("button", { class: "btn s o", onclick: () => { p = [...MUSHAF]; draw(); } }, "ترتيب المصحف"), h("button", { class: "btn s o", onclick: () => { p = [1, ...MUSHAF.slice(1).reverse()]; draw(); } }, "الفاتحة ثم من الناس")), save, box);
+  loadPaths().then(() => pick(w)).catch(() => toast("تعذر تحميل الترتيب."));
+}
 const ayahsOf = r => {
+  if (r.ayahs) return r.ayahs;
   if (r.fromS === r.toS) return r.toA - r.fromA + 1;
   let n = SUR[r.fromS - 1][1] - r.fromA + 1;
   for (let k = r.fromS + 1; k < r.toS; k++) n += SUR[k - 1][1];

@@ -175,7 +175,7 @@ nav button{position:relative}#bdg{position:absolute;top:4px;right:24%;background
 <body>
 <header><a href="app.html">‹ الحسابات والموافقات</a><img class="wm" src="wordmark-vector.svg" alt="معهد التابعين" width="72" height="36"></header>
 <main>
-  <div id="deny">هذه الصفحة للأدمن ومدير المعهد فقط. <a href="login.html">تسجيل الدخول</a></div>
+  <div id="deny">هذه الصفحة للمدير فقط. <a href="login.html">تسجيل الدخول</a></div>
   <div id="panel" style="display:none">
     <div id="general"></div>
     <h2>طلبات الحسابات الجديدة</h2><div id="pending"></div>
@@ -325,7 +325,7 @@ async function loadApprovers() {
     const c = el("div", "", "card"), cur = cfg[site.id] || { mode: "none" };
     c.append(el("b", site.name));
     const mode = el("select");
-    [["none", "المدير والأدمن فقط"], ["scope", "المشرف العام في النطاق"], ["user", "مشرف عام محدد"]].forEach(([k, l]) => { const o = el("option", l); o.value = k; if (k === cur.mode) o.selected = true; mode.append(o); });
+    [["none", "المدير فقط"], ["scope", "المشرف العام في النطاق"], ["user", "مشرف عام محدد"]].forEach(([k, l]) => { const o = el("option", l); o.value = k; if (k === cur.mode) o.selected = true; mode.append(o); });
     const who = el("select"), cand = sups.filter(s => (s.scope || []).includes(site.id));
     if (!cand.length) { const o = el("option", "لا يوجد مشرف عام في هذا النطاق"); o.value = ""; who.append(o); }
     cand.forEach(s => { const o = el("option", s.name); o.value = s.id; if (s.id === cur.uid) o.selected = true; who.append(o); });
