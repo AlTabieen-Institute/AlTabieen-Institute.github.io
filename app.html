@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-24"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-28"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -703,12 +703,12 @@ function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
   if (mgr()) {
     const sec = (title, w, items) => v.append(h("details", { class: "card" }, h("summary", { style: "cursor:pointer;font-weight:700;padding:6px 0" }, title),
-      ...items.map(([label, sub]) => h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => { if (w) world = w; go("settings", sub); } }, label))));
-    const own = [["الطلاب", "students"], ["المواظبة", "attendance"], ["المتابعة", "follow"], ["المتميزون", "top"], ["مسار الحفظ", "path"]];
-    sec("المعهد", "institute", own);
-    sec("الحلقات", "halaqa", [["المساجد والحلقات", "manage"], ["عرض الحلقات", "halaqat"], ...own]);
-    sec("عام", null, [["التقارير", "reports"], ["حسابات الطلاب", "accounts"], ["النسخ الاحتياطي", "backup"]]);
-    v.append(h("a", { class: "btn", href: "admin.html", style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
+      ...items.map(([label, sub]) => h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => { if (w) world = w; if (sub[0] === "@") { sessionStorage.setItem("tb_ret", "1"); location.href = "admin.html?site=" + sub.slice(1); } else go("settings", sub); } }, label))));
+    /* لوحة التحكم للضبط فقط؛ خدمات العمل اليومي في «الخدمات» */
+    sec("المعهد", "institute", [["المشرفون والحسابات", "@institute"], ["حسابات الطلاب", "accounts"], ["مسار الحفظ", "path"]]);
+    sec("الحلقات", "halaqa", [["المشرفون والحسابات", "@halaqa"], ["المساجد والحلقات", "manage"], ["حسابات الطلاب", "accounts"], ["مسار الحفظ", "path"]]);
+    sec("عام", null, [["النسخ الاحتياطي", "backup"]]);
+    v.append(h("a", { class: "btn", href: "admin.html", onclick: () => sessionStorage.setItem("tb_ret", "1"), style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
   }
   const u = auth.currentUser;
   if (u && u.providerData.some(p => p.providerId === "password")) {
@@ -1613,13 +1613,20 @@ async function showBoards(box, s) {
   const stf = me.role !== "student";
   try {
     const cfg = (await getDoc(doc(db, "config", "general"))).data() || {}, on = Array.isArray(cfg.boards) ? cfg.boards : ["hifz", "rabt"];
-    const d = (await getDoc(doc(db, stf ? "points" : "tops", scopeOf(s)))).data() || {}, names = d.names || {}, k = periodKeys(dayKey());
+    const k = periodKeys(dayKey()), docs = (await Promise.all([].concat(s).map(x => getDoc(doc(db, stf ? "points" : "tops", scopeOf(x)))))).map(x => x.data() || {});
+    /* عند اختيار أكثر من حلقة تُدمج نقاطها للفترة الحالية */
+    let d = docs[0] || {};
+    if (docs.length > 1) {
+      d = { names: Object.assign({}, ...docs.map(x => x.names || {})) };
+      BT.forEach(([ty]) => { d[ty] = {}; ["day", "week", "month"].forEach(per => { d[ty][per] = { key: k[per], pts: Object.assign({}, ...docs.map(x => x[ty] && x[ty][per] && x[ty][per].key === k[per] ? x[ty][per].pts : {})) }; }); });
+    }
+    const names = d.names || {};
     BT.filter(([ty]) => on.includes(ty)).forEach(([ty, lb]) => {
       const card = h("div", { class: "card" }, h("b", {}, "أوائل " + lb));
       [["day", "اليوم"], ["week", "هذا الأسبوع"], ["month", "هذا الشهر"]].forEach(([per, pl]) => {
         const cur = d[ty] && d[ty][per], ok = cur && cur.key === k[per];
         const rows = !ok ? [] : stf ? Object.entries(cur.pts).sort((x, y) => y[1] - x[1] || (names[x[0]] || "").localeCompare(names[y[0]] || "", "ar")).slice(0, 3).map(([id, p]) => [names[id] || "", p]) : (cur.top || []).map(x => [x.name, null]);
-        card.append(h("div", { class: "meta", style: "margin-top:6px" }, pl + ":"), rows.length ? rows.map((r, i) => h("div", {}, (i + 1) + ". " + r[0] + (r[1] != null ? " (" + r[1] + " نقطة)" : ""))) : h("div", { class: "meta" }, "لا توجد متابعات."));
+        card.append(h("div", { class: "meta", style: "margin-top:6px" }, pl + ":"), ...(rows.length ? rows.map((r, i) => h("div", {}, (i + 1) + ". " + r[0] + (r[1] != null ? " (" + r[1] + " نقطة)" : ""))) : [h("div", { class: "meta" }, "لا توجد متابعات.")]));
       });
       box.append(card);
     });
@@ -1628,23 +1635,38 @@ async function showBoards(box, s) {
 
 /* ---------- المتميزون (الثلاثة الأوائل) ---------- */
 async function viewTop(v) {
-  const sc = [];
+  let hs = [], inst = false;
   try {
     if (me.role === "student") {
-      (await loadStudents()).forEach(s => {
-        const k = s.world === "institute" ? "institute" : (s.halaqaId || "");
-        if (k && !sc.some(x => x.k === k)) sc.push({ k, label: s.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + (s.halaqaName || ""), s: { world: s.world, halaqaId: s.halaqaId } });
+      (await loadStudents()).forEach(x => {
+        if (x.world === "institute") inst = true;
+        else if (x.halaqaId && !hs.some(y => y.id === x.halaqaId)) hs.push({ id: x.halaqaId, name: x.halaqaName || "", mosqueId: x.mosqueId, mosqueName: x.mosqueName || "" });
       });
     } else {
-      if (me.role === "institute" || mgr() || (me.role === "supervisor" && sites().includes("institute"))) sc.push({ k: "institute", label: "المعهد", s: { world: "institute" } });
-      if (me.role !== "institute") (await loadHalaqat()).forEach(x => sc.push({ k: x.id, label: (x.mosqueName || "") + " — " + x.name, s: { world: "halaqa", halaqaId: x.id } }));
+      inst = me.role === "institute" || mgr() || (me.role === "supervisor" && sites().includes("institute"));
+      if (me.role !== "institute") hs = await loadHalaqat();
     }
   } catch (e) { return v.append(empty("تعذر التحميل.")); }
-  if (!sc.length) return v.append(empty("لا توجد حلقات."));
-  const sel = h("select", {}, ...sc.map((x, i) => h("option", { value: i }, x.label))), box = h("div");
-  const draw = () => showBoards(box, sc[+sel.value].s);
-  if (sc.length > 1) v.append(h("label", {}, "النطاق", sel));
-  v.append(box); sel.onchange = draw; draw();
+  if (!hs.length && !inst) return v.append(empty("لا توجد حلقات."));
+  /* أولًا: الحلقات أو المعهد. ثانيًا: الجامع ثم الحلقة */
+  let part = inst ? "institute" : "halaqa";
+  const tabs = h("div", { class: "row" }), msel = h("select"), hsel = h("select"), filt = h("div"), box = h("div");
+  const ms = [...new Map(hs.map(x => [x.mosqueId, x.mosqueName])).entries()];
+  const all = me.role !== "student"; /* الجمع بين الحلقات يحتاج قراءة النقاط */
+  msel.append(...(ms.length > 1 ? [h("option", { value: "" }, "كل الجوامع")] : []), ...ms.map(([id, n]) => h("option", { value: id }, n)));
+  const inMosque = () => hs.filter(x => !msel.value || x.mosqueId === msel.value);
+  const fillH = () => { const l = inMosque(); hsel.replaceChildren(...(all && l.length > 1 ? [h("option", { value: "" }, "كل الحلقات")] : []), ...l.map(x => h("option", { value: x.id }, x.name + (msel.value ? "" : " — " + x.mosqueName)))); };
+  const draw = () => {
+    filt.hidden = part !== "halaqa";
+    if (tabs.childNodes.length) [...tabs.children].forEach((t, i) => t.className = "btn s" + ((i === 0) === (part === "institute") ? "" : " o"));
+    const list = hsel.value ? [hsel.value] : inMosque().map(x => x.id);
+    const holder = h("div"); box.replaceChildren(holder); /* نتيجة طلب قديم لا تختلط بالجديد */
+    showBoards(holder, part === "institute" ? { world: "institute" } : list.map(id => ({ world: "halaqa", halaqaId: id })));
+  };
+  if (hs.length && inst) tabs.append(h("button", { onclick: () => { part = "institute"; draw(); } }, "المعهد"), h("button", { onclick: () => { part = "halaqa"; draw(); } }, "الحلقات"));
+  if (hs.length) filt.append(h("label", {}, "الجامع", msel), h("label", {}, "الحلقة", hsel));
+  msel.onchange = () => { fillH(); draw(); }; hsel.onchange = draw;
+  v.append(tabs, filt, box); fillH(); draw();
 }
 
 /* ---------- الدخول ---------- */
@@ -1698,6 +1720,7 @@ onAuthStateChanged(auth, async u => {
     world = worlds()[0] || "halaqa";
     await tick;
     $("app").hidden = false; render();
+    if (sessionStorage.getItem("tb_ret")) { sessionStorage.removeItem("tb_ret"); go("settings"); } /* العودة من صفحة الحسابات إلى لوحة التحكم */
     if (mgr()) setTimeout(() => recountPoints().catch(e => console.warn("recount", e)), 20000); /* لا يزاحم تحميل الشاشات */
   } catch (e) { await signOut(auth); }
 });

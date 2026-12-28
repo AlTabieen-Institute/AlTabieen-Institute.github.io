@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-24"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-28"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -206,6 +206,8 @@ const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", institute: "مشرف معهد", halaqa: "مشرف حلقة", student: "طالب / ولي أمر" };
 let me = null, sites = [{ id: "institute", name: "معهد التابعين" }];
+const SITE = new URLSearchParams(location.search).get("site"); /* institute أو halaqa */
+const inSite = d => !SITE || d.role === SITE || (d.role === "supervisor" && (d.scope || []).some(i => (i === "institute") === (SITE === "institute")));
 const grantable = () => Object.keys(ROLES).filter(k => k !== "admin" && (me.role === "admin" || k !== "manager"));
 
 function el(tag, text, cls) { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; }
@@ -269,6 +271,7 @@ async function load() {
   const appr = await getDocs(query(collection(db, "users"), where("status", "==", "approved")));
   appr.forEach(s => {
     const d = s.data(), c = card(d);
+    if (!inSite(d)) return;
     c.append(el("div", "الصلاحية: " + (ROLES[d.role] || d.role) + (d.role === "supervisor" ? " — " + (d.scope || []).map(i => (sites.find(x => x.id === i) || {}).name || "؟").join("، ") : ""), "meta"));
     const locked = s.id === me.uid || d.role === "admin" || (me.role === "manager" && d.role === "manager");
     if ((d.login || "").includes("@") && s.id !== me.uid) {
@@ -309,6 +312,7 @@ const COUNTRIES = [["السعودية", "966"], ["الإمارات", "971"], ["�
 const GR = ["ممتاز", "جيد جدًا", "جيد", "مقبول", "يحتاج إعادة"], TY = [["new", "حفظ جديد"], ["review", "مراجعة"], ["tilawa", "تلاوة"]];
 async function loadGeneral() {
   const box = $("general"); box.replaceChildren();
+  if (SITE) { const t = box.previousElementSibling; if (t && /^H\d$/.test(t.tagName)) t.hidden = true; return; }
   let cur = "", bds = ["hifz", "rabt"]; try { const d = await getDoc(doc(db, "config", "general")); if (d.exists()) { cur = d.data().countryCode || ""; if (Array.isArray(d.data().boards)) bds = d.data().boards; } } catch (e) {}
   const c = el("div", "", "card"), sel = el("select");
   const o0 = el("option", "— اختر الدولة —"); o0.value = ""; sel.append(o0);
@@ -327,7 +331,7 @@ async function loadApprovers() {
   const box = $("approvers"); box.replaceChildren();
   const cfg = {}; (await getDocs(collection(db, "approvers"))).forEach(d => cfg[d.id] = d.data());
   const sups = (await getDocs(query(collection(db, "users"), where("role", "==", "supervisor")))).docs.map(d => ({ id: d.id, ...d.data() }));
-  sites.forEach(site => {
+  sites.filter(x => !SITE || (x.id === "institute") === (SITE === "institute")).forEach(site => {
     const c = el("div", "", "card"), cur = cfg[site.id] || { mode: "none" };
     c.append(el("b", site.name));
     const mode = el("select");
