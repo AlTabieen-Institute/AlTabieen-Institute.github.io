@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-20"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-24"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -239,20 +239,64 @@ const tile = (ic, lb, fn, soon) => { const b = h("b"); b.innerHTML = svg(ic); re
 
 let leaveGuard = null; /* تنبيه قبل ترك تغييرات لم تُحفظ */
 addEventListener("beforeunload", e => { if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ""; } });
+/* ---------- العودة: زر الموقع وزر المتصفح يعملان معًا ---------- */
+let stack = [{ tab: "home", sub: null, arg: null }], armed = false, pending = null;
+const chain = (t, s, a) => {
+  const c = [{ tab: "home", sub: null, arg: null }];
+  if (t !== "home") c.push({ tab: t, sub: null, arg: null });
+  if (s) c.push({ tab: t, sub: s, arg: a && a.st ? null : a });
+  if (a && a.st) c.push({ tab: t, sub: s, arg: a });
+  return c;
+};
+const same = (x, y) => !x.layer && x.tab === y.tab && x.sub === y.sub && (x.arg?.st?.id || null) === (y.arg?.st?.id || null);
+const push = x => { stack.push(x); if (armed) history.pushState({}, ""); };
+/* مدخل في سجل المتصفح للرئيسية، يُضاف مع أول لمسة */
+addEventListener("pointerdown", () => { if (!armed) { armed = true; stack.forEach(() => history.pushState({}, "")); } }, true);
 function go(t, s = null, a = null) {
   if (leaveGuard && leaveGuard() && !confirm("توجد تغييرات لم تُحفظ. هل تتركها؟")) return;
   leaveGuard = null; tab = t; sub = s; arg = a; render();
+  /* التبويب السفلي يبدأ من الرئيسية، وأي صفحة أخرى تُضاف فوق التي دخلت منها */
+  const x = { tab: t, sub: s, arg: a }, pages = stack.filter(p => !p.layer), at = pages.findIndex(p => same(p, x));
+  const c = !s && !a ? chain(t, s, a) : at >= 0 ? [...pages.slice(0, at), x] : [...pages, x];
+  let k = 0; while (k < c.length && k < stack.length && same(stack[k], c[k])) k++;
+  const n = stack.length - k, add = () => { c.slice(k).forEach(push); if (k === c.length) stack[k - 1] = c[k - 1]; };
+  stack.length = k;
+  if (n && armed) { pending = add; history.go(-n); } else add();
 }
+const openLayer = (close, box) => {
+  const x = { layer: true, close, alive: () => box.isConnected && box.childNodes.length > 0 };
+  if (stack[stack.length - 1].layer) stack[stack.length - 1] = x; else push(x);
+};
+function askExit() {
+  if ($("exitAsk")) return;
+  const box = h("div", { id: "exitAsk", style: "position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:24px" },
+    h("div", { class: "card", style: "width:100%;max-width:340px;text-align:center" }, h("b", {}, "هل تريد الخروج من الموقع؟"),
+      h("button", { class: "btn", style: "width:100%;margin-top:14px", onclick: () => box.remove() }, "البقاء"),
+      h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => location.replace("index.html") }, "خروج")));
+  document.body.append(box);
+}
+addEventListener("popstate", () => {
+  if (pending) { const f = pending; pending = null; return f(); }
+  if (leaveGuard && leaveGuard()) {
+    if (!confirm("توجد تغييرات لم تُحفظ. هل تتركها؟")) return history.pushState({}, "");
+    leaveGuard = null;
+  }
+  if (stack.length === 1) { armed = false; return askExit(); }
+  const x = stack.pop();
+  if (x.layer) return x.alive() ? x.close() : history.back();
+  const top = stack[stack.length - 1];
+  tab = top.tab; sub = top.sub; arg = top.arg; render();
+});
 function render() {
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   const v = $("view"); v.replaceChildren();
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
-  $("back").hidden = !sub;
+  $("back").hidden = tab === "home" && !sub;
   scrollTo(0, 0); badge();
   if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
-$("back").onclick = () => go(tab === "settings" ? "settings" : "services");
+$("back").onclick = () => history.back();
 document.querySelectorAll("#nav button").forEach(b => b.onclick = () => go(b.dataset.t));
 
 /* ---------- الرئيسية / الخدمات / التنبيهات / الإعدادات ---------- */
@@ -1336,7 +1380,9 @@ function followStudent(v, s) {
       h("label", {}, "العلامة", gs),
       h("label", {}, "ملاحظة (اختياري)", note),
       sv, h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: closeForm }, "إلغاء")));
+    const fromY = scrollY;
     formBox.scrollIntoView({ behavior: "smooth" });
+    openLayer(closeForm, formBox);
     lock();
     sv.onclick = async () => {
       if (!clk.ok) return toast("تعذر تحديد الوقت.");
@@ -1345,16 +1391,18 @@ function followStudent(v, s) {
       if ((!inPath(d, P) || P.pos(d.toS, d.toA) < P.pos(d.fromS, d.fromA)) && !(rec && ["fromS", "fromA", "toS", "toA"].every(k => d[k] === rec[k]))) return toast("«إلى» يجب أن تكون بعد «من».");
       if (before(d.fromS, d.fromA)) return toast("لا يمكن الرجوع إلى آيات نجح فيها الطالب في الحفظ.");
       d.ayahs = rec && ["fromS", "fromA", "toS", "toA"].every(k => d[k] === rec[k]) ? ayahsOf(rec) : countPath(d, P);
-      sv.disabled = true;
+      sv.disabled = true; sv.textContent = "جارٍ الحفظ…";
       try {
         if (rec) await updateDoc(doc(db, "follow", rec.id), { ...d, editedBy: me.uid, editedByName: me.name, editedAt: serverTimestamp() });
         else await addDoc(collection(db, "follow"), { ...d, type: ty, studentId: s.id, studentName: s.name, dayKey: dayKey(), date: today(), hijri: hijri(),
           halaqaId: s.halaqaId || "", halaqaUid: s.halaqaUid || "", siteId: s.siteId || "", ownerUid: s.ownerUid || "", world: s.world || "halaqa",
           by: me.uid, byName: me.name, createdAt: serverTimestamp() });
-        if (ty === "hifz") await syncMemo(s);
-        try { await rankApply(s, rec || null, { ...d, type: ty, dayKey: rec ? rec.dayKey : dayKey() }); } catch (e) {}
         closeForm(); toast("تم الحفظ"); loadH();
-      } catch (e) { toast("تعذر الحفظ. إن تكرر ذلك حدّث الصفحة."); sv.disabled = false; }
+        scrollTo({ top: fromY, behavior: "smooth" });
+        /* المحفوظ الحالي والأوائل يتحدثان في الخلفية دون انتظار */
+        if (ty === "hifz") Promise.resolve(syncMemo(s)).catch(() => {});
+        rankApply(s, rec || null, { ...d, type: ty, dayKey: rec ? rec.dayKey : dayKey() }).catch(() => {});
+      } catch (e) { toast("تعذر الحفظ. إن تكرر ذلك حدّث الصفحة."); sv.disabled = false; sv.textContent = "حفظ"; }
     };
   };
 
@@ -1642,12 +1690,13 @@ async function recountPoints() {
 onAuthStateChanged(auth, async u => {
   if (!u) { location.replace("login.html"); return; }
   try {
+    const tick = syncClock(); /* يعمل مع قراءة الحساب في الوقت نفسه */
     const s = await getDoc(doc(db, "users", u.uid));
     const d = s.exists() ? s.data() : null;
     if (!d || !ROLES[d.role]) { location.replace("login.html"); return; }
     me = { uid: u.uid, name: d.name || "", role: d.role, sites: d.scope || [], reports: !!d.canReports, accts: d.canStudentAccounts === true };
     world = worlds()[0] || "halaqa";
-    await syncClock();
+    await tick;
     $("app").hidden = false; render();
     if (mgr()) setTimeout(() => recountPoints().catch(e => console.warn("recount", e)), 20000); /* لا يزاحم تحميل الشاشات */
   } catch (e) { await signOut(auth); }
