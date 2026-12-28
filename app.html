@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-28"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-29"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -1608,12 +1608,16 @@ async function rankApply(s, oldR, newR) {
     t.set(pref, out); t.set(tref, tops);
   });
 }
-async function showBoards(box, s) {
-  box.replaceChildren();
+async function showBoards(box, s, fresh) {
   const stf = me.role !== "student";
   try {
-    const cfg = (await getDoc(doc(db, "config", "general"))).data() || {}, on = Array.isArray(cfg.boards) ? cfg.boards : ["hifz", "rabt"];
-    const k = periodKeys(dayKey()), docs = (await Promise.all([].concat(s).map(x => getDoc(doc(db, stf ? "points" : "tops", scopeOf(x)))))).map(x => x.data() || {});
+    const want = [["config", "general"], ...[].concat(s).map(x => [stf ? "points" : "tops", scopeOf(x)])];
+    const cached = !fresh && want.every(([c, id]) => topDocs[c + "/" + id]);
+    if (!cached && !fresh) box.replaceChildren(empty("جارٍ التحميل…"));
+    const [cfg, ...docs] = cached ? want.map(([c, id]) => topDocs[c + "/" + id]) : await Promise.all(want.map(([c, id]) => fetchTop(c, id)));
+    const on = Array.isArray(cfg.boards) ? cfg.boards : ["hifz", "rabt"], k = periodKeys(dayKey());
+    box.replaceChildren();
+    if (cached) setTimeout(() => showBoards(box, s, true));
     /* عند اختيار أكثر من حلقة تُدمج نقاطها للفترة الحالية */
     let d = docs[0] || {};
     if (docs.length > 1) {
@@ -1630,12 +1634,17 @@ async function showBoards(box, s) {
       });
       box.append(card);
     });
-  } catch (e) {}
+  } catch (e) { if (!fresh) box.replaceChildren(empty("تعذر التحميل.")); }
 }
 
 /* ---------- المتميزون (الثلاثة الأوائل) ---------- */
+/* ذاكرة مؤقتة: تظهر آخر نتيجة فورًا ثم تتحدث في الخلفية */
+const topDocs = {}, topHs = {};
+const fetchTop = async (c, id) => topDocs[c + "/" + id] = (await getDoc(doc(db, c, id))).data() || {};
 async function viewTop(v) {
   let hs = [], inst = false;
+  const wait = empty("جارٍ التحميل…");
+  v.append(wait);
   try {
     if (me.role === "student") {
       (await loadStudents()).forEach(x => {
@@ -1644,9 +1653,18 @@ async function viewTop(v) {
       });
     } else {
       inst = me.role === "institute" || mgr() || (me.role === "supervisor" && sites().includes("institute"));
-      if (me.role !== "institute") hs = await loadHalaqat();
+      if (me.role !== "institute") {
+        const load = loadHalaqat().then(r => topHs[me.uid] = r);
+        if (topHs[me.uid]) { hs = topHs[me.uid]; load.catch(() => {}); } else hs = await load;
+      }
     }
-  } catch (e) { return v.append(empty("تعذر التحميل.")); }
+  } catch (e) { wait.textContent = "تعذر التحميل."; return; }
+  if (!wait.isConnected) return;
+  wait.remove();
+  /* تحميل مسبق حتى يكون الانتقال بين التبويبين فوريًا */
+  const col = me.role === "student" ? "tops" : "points";
+  [...hs.map(x => scopeOf({ world: "halaqa", halaqaId: x.id })), ...(inst ? [scopeOf({ world: "institute" })] : [])].forEach(id => fetchTop(col, id).catch(() => {}));
+  fetchTop("config", "general").catch(() => {});
   if (!hs.length && !inst) return v.append(empty("لا توجد حلقات."));
   /* أولًا: الحلقات أو المعهد. ثانيًا: الجامع ثم الحلقة */
   let part = inst ? "institute" : "halaqa";
