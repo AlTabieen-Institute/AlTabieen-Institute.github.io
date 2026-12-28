@@ -647,11 +647,14 @@ function viewBackup(v) {
 function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
   if (mgr()) {
-    v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "manage") }, "إدارة المساجد والحلقات"));
+    const sec = (title, w, items) => v.append(h("div", { class: "card" }, h("b", {}, title),
+      ...items.map(([label, sub]) => h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => { if (w) world = w; go("settings", sub); } }, label))));
+    const own = [["الطلاب", "students"], ["المواظبة", "attendance"], ["المتابعة", "follow"], ["المتميزون", "top"], ["مسار الحفظ", "path"]];
+    sec("الحلقات", "halaqa", [["المساجد والحلقات", "manage"], ["عرض الحلقات", "halaqat"], ...own]);
+    sec("المعهد", "institute", own);
+    sec("عام", null, [["التقارير", "reports"], ["حسابات الطلاب", "accounts"], ["النسخ الاحتياطي", "backup"]]);
     v.append(h("a", { class: "btn", href: "admin.html", style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
   }
-  if (mgr()) v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "backup") }, "النسخ الاحتياطي"));
-  if (mgr()) v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:10px", onclick: () => go("settings", "path") }, "مسار الحفظ"));
   const u = auth.currentUser;
   if (u && u.providerData.some(p => p.providerId === "password")) {
     const cur = h("input", { type: "password", autocomplete: "current-password" }), nw = h("input", { type: "password", autocomplete: "new-password" });
@@ -1226,7 +1229,7 @@ function followStudent(v, s) {
   };
 
   const pair = (s0, a0) => {
-    const ss = h("select", {}, ...pathOf(s.world).map((n, i) => h("option", { value: n }, (i + 1) + " - " + SUR[n - 1][0])));
+    const ss = h("select", {}, ...pathOf(s.world).surahs.map(n => h("option", { value: n }, SUR[n - 1][0])));
     const aa = h("select");
     const fill = a => { const n = SUR[ss.value - 1][1]; aa.replaceChildren(...Array.from({ length: n }, (_, i) => h("option", { value: i + 1 }, i + 1))); aa.value = Math.min(a || 1, n); };
     ss.value = s0; fill(a0);
@@ -1241,11 +1244,11 @@ function followStudent(v, s) {
     const f = pair(E.fromS || 1, E.fromA || 1), t = pair(E.toS || E.fromS || 1, E.toA || E.fromA || 1);
     let touched = !!rec || !!E.again || ty !== "hifz";
     const min = ty === "hifz" ? hifzMin(rec ? lastRecs.slice(lastRecs.findIndex(r => r.id === rec.id) + 1) : lastRecs, P) : null;
-    const before = (S, A) => !!min && (P.indexOf(S) < P.indexOf(min.fromS) || (S === min.fromS && A < min.fromA));
+    const before = (S, A) => !!min && P.pos(S, A) < P.pos(min.fromS, min.fromA);
     const lock = () => [f, t].forEach(x => {
-      [...x.ss.options].forEach(o => o.disabled = before(+o.value, SUR[o.value - 1][1]));
+      [...x.ss.options].forEach(o => o.disabled = Array.from({ length: SUR[o.value - 1][1] }, (_, k) => k + 1).every(a => before(+o.value, a)));
       [...x.aa.options].forEach(o => o.disabled = before(+x.ss.value, +o.value));
-      if (before(+x.ss.value, +x.aa.value) && +x.ss.value === min.fromS) x.aa.value = min.fromA;
+      if (before(+x.ss.value, +x.aa.value)) { const o = [...x.aa.options].find(o => !o.disabled); if (o) x.aa.value = o.value; }
     });   // «إلى» تتبع «من» ما لم يعدّلها المستخدم
     const sync = () => { if (!touched) { t.ss.value = f.ss.value; t.fill(+f.aa.value); } };
     f.ss.onchange = () => { f.fill(1); lock(); sync(); lock(); };
@@ -1269,7 +1272,7 @@ function followStudent(v, s) {
       if (!clk.ok) return toast("تعذر تحديد الوقت.");
       const d = { fromS: +f.ss.value, fromA: +f.aa.value, toS: +t.ss.value, toA: +t.aa.value, grade: gs.value === "" ? -1 : +gs.value, note: note.value.trim() };
       if (d.grade < 0) return toast("اختر العلامة.");
-      if (P.indexOf(d.toS) < P.indexOf(d.fromS) && !(rec && d.fromS === rec.fromS && d.toS === rec.toS) || (d.toS === d.fromS && d.toA < d.fromA)) return toast("«إلى» يجب أن تكون بعد «من».");
+      if (P.pos(d.toS, d.toA) < P.pos(d.fromS, d.fromA) && !(rec && ["fromS", "fromA", "toS", "toA"].every(k => d[k] === rec[k]))) return toast("«إلى» يجب أن تكون بعد «من».");
       if (before(d.fromS, d.fromA)) return toast("لا يمكن الرجوع إلى آيات نجح فيها الطالب في الحفظ.");
       d.ayahs = rec && ["fromS", "fromA", "toS", "toA"].every(k => d[k] === rec[k]) ? ayahsOf(rec) : countPath(d, P);
       sv.disabled = true;
@@ -1293,77 +1296,130 @@ function followStudent(v, s) {
 
 /* ---------- الأوائل: حفظ / ربط وتثبيت / مراجعة (كل نوع على حدة) ---------- */
 const BT = [["hifz", "الحفظ"], ["rabt", "الربط والتثبيت"], ["muraja", "المراجعة"]];
-/* ---------- مسار الحفظ ---------- */
-const MUSHAF = Array.from({ length: 114 }, (_, i) => i + 1);
+/* ---------- مسار الحفظ (أجزاء ← مقاطع "سورة:من:إلى") ---------- */
+const JZ = "1:1 2:142 2:253 3:93 4:24 4:148 5:82 6:111 7:88 8:41 9:93 11:6 12:53 15:1 17:1 18:75 21:1 23:1 25:21 27:56 29:46 33:31 36:28 39:32 41:47 46:1 51:31 58:1 67:1 78:1".split(" ").map(x => x.split(":").map(Number));
 let PATHS = {};
 const loadPaths = async () => { const d = await getDoc(doc(db, "config", "path")); PATHS = d.exists() ? d.data() : {}; };
-const pathOf = w => { const p = PATHS[w === "institute" ? "institute" : "halaqa"]; return Array.isArray(p) && p.length === 114 && new Set(p).size === 114 ? p : MUSHAF; };
-const countPath = (r, p) => {
-  if (r.fromS === r.toS) return r.toA - r.fromA + 1;
-  let n = SUR[r.fromS - 1][1] - r.fromA + 1;
-  for (let k = p.indexOf(r.fromS) + 1; k < p.indexOf(r.toS); k++) n += SUR[p[k] - 1][1];
-  return n + r.toA;
+const juzParts = j => {
+  const [s0, a0] = j === 1 ? [2, 1] : JZ[j - 1], [s1, a1] = JZ[j] || [115, 1], out = [];
+  for (let s = s0; s <= Math.min(s1, 114); s++) { const a = s === s0 ? a0 : 1, b = s === s1 ? a1 - 1 : SUR[s - 1][1]; if (b >= a) out.push(s + ":" + a + ":" + b); }
+  return out;
 };
+const preset = n => {
+  const head = n === 2 ? [30, 29, 28, 27, 26] : [30, 29, 28];
+  return [{ j: 0, p: ["1:1:7"] }, ...head.map(j => ({ j, p: juzParts(j).reverse() })), ...Array.from({ length: 30 - head.length }, (_, i) => ({ j: i + 1, p: juzParts(i + 1) }))];
+};
+const blocksOf = w => { const b = PATHS[w === "institute" ? "institute" : "halaqa"]; const ok = Array.isArray(b) && b.every(x => x.p) && b.flatMap(x => x.p).reduce((n, x) => { const [, a, e] = x.split(":").map(Number); return n + e - a + 1; }, 0) === 6236;
+  return ok ? b : preset(1); };
+const pathOf = w => {
+  let n = 0;
+  const segs = blocksOf(w).flatMap(b => b.p).map(x => { const [s, a, b] = x.split(":").map(Number), g = { s, a, b, o: n }; n += b - a + 1; return g; });
+  return {
+    pos: (S, A) => { const g = segs.find(g => g.s === S && A >= g.a && A <= g.b); return g ? g.o + A - g.a : 0; },
+    at: i => { const k = Math.max(0, Math.min(i, n - 1)), g = segs.find(g => k >= g.o && k <= g.o + g.b - g.a); return [g.s, g.a + k - g.o]; },
+    surahs: [...new Set(segs.map(g => g.s))]
+  };
+};
+const countPath = (r, p) => Math.max(1, p.pos(r.toS, r.toA) - p.pos(r.fromS, r.fromA) + 1);
+const span = (a, b) => ({ fromS: a[0], fromA: a[1], toS: b[0], toA: b[1] });
 /* المقطع المقترح من آخر تسميع: نجاح (5 فما فوق) يتقدم، وإلا إعادة */
 const suggest = (last, p) => {
-  if (!last) return { fromS: p[0], fromA: 1, toS: p[0], toA: 1 };
-  if (last.grade < 5) return { fromS: last.fromS, fromA: last.fromA, toS: last.toS, toA: last.toA, again: true };
-  let S = last.toS, A = last.toA + 1;
-  if (A > SUR[S - 1][1]) { const nx = p[p.indexOf(S) + 1]; if (nx) { S = nx; A = 1; } else A = SUR[S - 1][1]; }
-  return { fromS: S, fromA: A, toS: S, toA: A };
+  if (!last) return span(p.at(0), p.at(0));
+  if (last.grade < 5) return { ...span([last.fromS, last.fromA], [last.toS, last.toA]), again: true };
+  const nx = p.at(p.pos(last.toS, last.toA) + 1);
+  return span(nx, nx);
 };
+const farthest = (l, p) => l.reduce((m, r) => !m || p.pos(r.toS, r.toA) > p.pos(m.toS, m.toA) ? r : m, null);
+/* أول موضع مسموح للحفظ: بعد أبعد آية نجح فيها */
+const hifzMin = (recs, p) => { const f = farthest(recs.filter(r => r.type === "hifz" && r.grade >= 5), p); return f ? suggest(f, p) : null; };
 /* الربط: من آخر ربط ناجح إلى آخر حفظ ناجح. المراجعة: كل ما نجح في الربط. الرسوب يعيد المقطع نفسه */
 const suggestFor = (ty, recs, p) => {
-  const of = t => recs.filter(r => r.type === t), last = of(ty)[0];
+  const of = t => recs.filter(r => r.type === t), last = of(ty)[0], P = (S, A) => p.pos(S, A);
   if (ty === "hifz") {
     const m = hifzMin(recs, p);
     if (!m) return suggest(last, p);
-    return last && last.grade < 5 && p.indexOf(last.fromS) * 1000 + last.fromA >= p.indexOf(m.fromS) * 1000 + m.fromA ? suggest(last, p) : m;
+    return last && last.grade < 5 && P(last.fromS, last.fromA) >= P(m.fromS, m.fromA) ? suggest(last, p) : m;
   }
   if (last && last.grade < 5) return suggest(last, p);
-  const pos = (S, A) => p.indexOf(S) * 1000 + A, passed = t => of(t).filter(r => r.grade >= 5);
-  const far = l => l.reduce((m, r) => !m || pos(r.toS, r.toA) > pos(m.toS, m.toA) ? r : m, null);
-  const first = { fromS: p[0], fromA: 1, toS: p[0], toA: 1 };
+  const passed = t => of(t).filter(r => r.grade >= 5), first = span(p.at(0), p.at(0));
   if (ty === "rabt") {
-    const hz = far(passed("hifz")), rb = far(passed("rabt"));
+    const hz = farthest(passed("hifz"), p), rb = farthest(passed("rabt"), p);
     if (!hz) return first;
-    if (!rb) return { ...first, toS: hz.toS, toA: hz.toA };
-    if (pos(hz.toS, hz.toA) > pos(rb.toS, rb.toA)) return { fromS: rb.toS, fromA: rb.toA, toS: hz.toS, toA: hz.toA };
-    return { fromS: last.fromS, fromA: last.fromA, toS: last.toS, toA: last.toA };
+    if (!rb) return span(p.at(0), [hz.toS, hz.toA]);
+    if (P(hz.toS, hz.toA) > P(rb.toS, rb.toA)) return span([rb.toS, rb.toA], [hz.toS, hz.toA]);
+    return span([last.fromS, last.fromA], [last.toS, last.toA]);
   }
-  const list = passed("rabt"), end = far(list);
+  const list = passed("rabt"), end = farthest(list, p);
   if (!end) return first;
-  const start = list.reduce((m, r) => pos(r.fromS, r.fromA) < pos(m.fromS, m.fromA) ? r : m);
-  return { fromS: start.fromS, fromA: start.fromA, toS: end.toS, toA: end.toA };
-};
-/* أول موضع مسموح للحفظ: بعد أبعد آية نجح فيها */
-const hifzMin = (recs, p) => {
-  const pos = (S, A) => p.indexOf(S) * 1000 + A;
-  const far = recs.filter(r => r.type === "hifz" && r.grade >= 5).reduce((m, r) => !m || pos(r.toS, r.toA) > pos(m.toS, m.toA) ? r : m, null);
-  return far ? suggest(far, p) : null;
+  const st = list.reduce((m, r) => P(r.fromS, r.fromA) < P(m.fromS, m.fromA) ? r : m);
+  return span([st.fromS, st.fromA], [end.toS, end.toA]);
 };
 function viewPath(v) {
   if (!mgr()) return;
-  let w = "halaqa", p = [];
-  const box = h("div"), tabs = h("div", { class: "row" });
-  const move = (i, j) => { if (j < 0 || j > 113 || isNaN(j)) return draw(); p.splice(j, 0, p.splice(i, 1)[0]); draw(); };
-  const draw = () => box.replaceChildren(...p.map((n, i) => {
-    const pos = h("input", { type: "number", min: 1, max: 114, style: "width:72px" }); pos.value = i + 1; pos.onchange = () => move(i, Math.round(+pos.value) - 1);
-    return h("div", { class: "card between" }, pos, h("b", {}, SUR[n - 1][0]), h("div", { class: "row" }, h("button", { class: "btn s o", onclick: () => move(i, i - 1) }, "↑"), h("button", { class: "btn s o", onclick: () => move(i, i + 1) }, "↓")));
-  }));
-  const pick = x => {
-    w = x; p = [...pathOf(w)]; draw();
-    tabs.replaceChildren(...[["halaqa", "ترتيب الحلقات"], ["institute", "ترتيب المعهد"]].map(([k, l]) => h("button", { class: "btn s" + (k === w ? "" : " o"), onclick: () => pick(k) }, l)));
+  const w = world === "institute" ? "institute" : "halaqa";
+  let bl = [], open = null;
+  const box = h("div");
+  const btn = (t, fn) => h("button", { class: "btn s o", onclick: fn }, t);
+  const num = x => x.split(":").map(Number);
+  const move = (l, i, j) => { if (j >= 0 && j < l.length && i !== j) l.splice(j, 0, l.splice(i, 1)[0]); draw(); };
+  const label = x => { const [s, a, b] = num(x); return SUR[s - 1][0] + (a === 1 && b === SUR[s - 1][1] ? "" : " " + a + "–" + b); };
+  const name = b => b.j === 0 ? "الفاتحة" : b.j > 0 ? "الجزء " + b.j : "سورة " + [...new Set(b.p.map(x => SUR[num(x)[0] - 1][0]))].join("، ") + (b.p.length === 1 && label(b.p[0]).includes("–") ? " " + num(b.p[0]).slice(1).join("–") : "");
+  const juzOf = x => { const [s, a] = num(x); return s === 1 ? 0 : JZ.reduce((j, [S, A], i) => s > S || (s === S && a >= A) ? i + 1 : j, 1); };
+  const extract = (b, list) => {
+    let at = bl.indexOf(b) + 1;
+    bl.forEach(c => { if (c.j >= 0) c.p = c.p.filter(x => !list.includes(x)); });
+    bl.splice(at, 0, { j: -1, p: list.sort((x, y) => num(x)[1] - num(y)[1]) });
+    bl = bl.filter(c => c.p.length); draw();
   };
+  const putBack = b => {
+    bl.splice(bl.indexOf(b), 1);
+    b.p.forEach(x => {
+      const j = juzOf(x);
+      let t = bl.find(c => c.j === j);
+      if (!t) { t = { j, p: [] }; let k = -1; bl.forEach((c, i) => { if (c.j >= 0 && c.j < j) k = i; }); bl.splice(k + 1, 0, t); }
+      const desc = t.p.length > 1 && num(t.p[0])[0] > num(t.p[t.p.length - 1])[0];
+      t.p.push(x); t.p.sort((p, q) => (desc ? num(q)[0] - num(p)[0] : num(p)[0] - num(q)[0]) || num(p)[1] - num(q)[1]);
+    });
+    open = null; draw();
+  };
+  const drag = i => {
+    const g = h("button", { class: "btn s o", style: "touch-action:none;cursor:grab" }, "☰");
+    g.onpointerdown = e => {
+      e.preventDefault(); g.setPointerCapture(e.pointerId);
+      const card = g.closest("[data-i]"); card.style.opacity = ".5";
+      g.onpointermove = m => { if (m.clientY < 90) scrollBy(0, -14); else if (m.clientY > innerHeight - 110) scrollBy(0, 14); };
+      g.onpointerup = u => { const t = document.elementFromPoint(u.clientX, u.clientY)?.closest("[data-i]"); g.onpointermove = g.onpointerup = null; card.style.opacity = ""; if (t) move(bl, i, +t.dataset.i); };
+      g.onpointercancel = () => { g.onpointermove = g.onpointerup = null; card.style.opacity = ""; };
+    };
+    return g;
+  };
+  const moveTo = (b, i) => {
+    const sel = h("select", {}, h("option", { value: "" }, "انقل إلى…"), h("option", { value: "-1" }, "في البداية"), ...bl.map((c, k) => k === i ? "" : h("option", { value: k }, "بعد " + name(c))));
+    sel.onchange = () => { if (sel.value === "") return; const k = +sel.value; move(bl, i, k < i ? k + 1 : k); };
+    return sel;
+  };
+  const part = (b, x, i) => {
+    const [s, a, e] = num(x), at = h("input", { type: "number", min: a + 1, max: e, placeholder: "من آية", style: "width:80px" });
+    const all = bl.flatMap(c => c.p).filter(y => num(y)[0] === s);
+    return h("div", { class: "card" }, h("b", {}, label(x)), h("div", { class: "row" }, btn("↑", () => move(b.p, i, i - 1)), btn("↓", () => move(b.p, i, i + 1)),
+      b.j > 0 ? btn("إخراج", () => extract(b, [x])) : "", b.j > 0 && all.length > 1 ? btn("إخراج السورة كاملة", () => extract(b, all)) : "",
+      e > a ? at : "", e > a ? btn("تقسيم", () => { const k = Math.round(+at.value); if (!(k > a && k <= e)) return toast("اكتب آية بين " + (a + 1) + " و" + e); b.p.splice(i, 1, s + ":" + a + ":" + (k - 1), s + ":" + k + ":" + e); draw(); }) : ""));
+  };
+  const draw = () => box.replaceChildren(...bl.map((b, i) => h("div", { class: "card", "data-i": i },
+    h("div", { class: "between" }, drag(i), h("b", {}, name(b)), h("div", { class: "row" }, btn("↑", () => move(bl, i, i - 1)), btn("↓", () => move(bl, i, i + 1)))),
+    moveTo(b, i),
+    h("div", { class: "row" }, b.p.length > 1 ? btn("عكس السور", () => { b.p.reverse(); draw(); }) : "", btn(open === b ? "إغلاق" : "تخصيص", () => { open = open === b ? null : b; draw(); }), b.j < 0 ? btn("إرجاع لجزئها", () => putBack(b)) : ""),
+    h("small", {}, "يبدأ: " + label(b.p[0]) + " · ينتهي: " + label(b.p[b.p.length - 1])),
+    ...(open === b ? b.p.map((x, k) => part(b, x, k)) : []))));
   const save = h("button", { class: "btn", style: "width:100%;margin:10px 0" }, "حفظ الترتيب");
   save.onclick = async () => {
     save.disabled = true;
-    try { await setDoc(doc(db, "config", "path"), { [w]: p }, { merge: true }); PATHS[w] = [...p]; toast("تم حفظ الترتيب"); } catch (e) { toast("تعذر الحفظ."); }
+    try { await setDoc(doc(db, "config", "path"), { [w]: bl }, { merge: true }); PATHS[w] = bl.map(b => ({ j: b.j, p: [...b.p] })); toast("تم حفظ الترتيب"); } catch (e) { toast("تعذر الحفظ."); }
     save.disabled = false;
   };
-  v.append(tabs,
-    h("div", { class: "row" }, h("button", { class: "btn s o", onclick: () => { p = [...MUSHAF]; draw(); } }, "ترتيب المصحف"), h("button", { class: "btn s o", onclick: () => { p = [1, ...MUSHAF.slice(1).reverse()]; draw(); } }, "الفاتحة ثم من الناس")), save, box);
-  loadPaths().then(() => pick(w)).catch(() => toast("تعذر تحميل الترتيب."));
+  v.append(h("div", { class: "sec" }, h("h3", {}, w === "institute" ? "ترتيب المعهد" : "ترتيب الحلقات")),
+    h("div", { class: "row" }, ...[1, 2].map(n => btn(n === 1 ? "30-29-28 ثم 1 إلى 27" : "30 إلى 26 ثم 1 إلى 25", () => { bl = preset(n); open = null; draw(); }))), save, box);
+  loadPaths().then(() => { bl = blocksOf(w).map(b => ({ j: b.j, p: [...b.p] })); draw(); }).catch(() => toast("تعذر تحميل الترتيب."));
 }
 const ayahsOf = r => {
   if (r.ayahs) return r.ayahs;
