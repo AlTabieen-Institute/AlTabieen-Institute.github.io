@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.29-47"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.29-48"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -299,7 +299,7 @@ function askExit() {
   const box = h("div", { id: "exitAsk", style: "position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:24px" },
     h("div", { class: "card", style: "width:100%;max-width:340px;text-align:center" }, h("b", {}, "هل تريد الخروج من الموقع؟"),
       h("button", { class: "btn", style: "width:100%;margin-top:14px", onclick: () => box.remove() }, "البقاء"),
-      h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => location.replace("index.html") }, "خروج")));
+      h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => location.replace("index.html?stay") }, "خروج")));
   document.body.append(box);
 }
 addEventListener("popstate", () => {
@@ -1916,7 +1916,7 @@ async function recountPoints(force) {
   try { localStorage.setItem(mark, String(today)); } catch (e) {}
 }
 onAuthStateChanged(auth, async u => {
-  if (!u) { location.replace("login.html"); return; }
+  if (!u) { localStorage.removeItem("tb_in"); location.replace("login.html"); return; }
   try {
     const tick = syncClock(); /* يعمل مع قراءة الحساب في الوقت نفسه */
     const s = await getDoc(doc(db, "users", u.uid));
@@ -1926,6 +1926,7 @@ onAuthStateChanged(auth, async u => {
     world = worlds()[0] || "halaqa";
     await tick;
     $("app").hidden = false; $("boot").remove(); render();
+    localStorage.setItem("tb_in", "1"); /* الرابط الرئيسي يفتح التطبيق مباشرة */
     const ret = sessionStorage.getItem("tb_ret");
     if (ret) { sessionStorage.removeItem("tb_ret"); go("settings"); if (ret !== "1") go("settings", ret); } /* العودة من صفحة الحسابات إلى لوحة التحكم */
     if (!mgr()) setTimeout(() => buildOwn().catch(e => console.warn("build", e)), 5000);
