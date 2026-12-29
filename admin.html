@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.29-48"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.29-49"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -203,9 +203,6 @@ details.sec-d>summary{display:block;list-style:none;text-align:center;cursor:poi
 details.sec-d>summary::-webkit-details-marker{display:none}
 details.sec-d>summary::after{content:" ▼";font-size:.75em}
 details.sec-d[open]>summary::after{content:" ▲"}
-#menu .btn{display:block;text-align:center;text-decoration:none;margin-bottom:12px}
-section[data-s]{display:none}
-section[data-s].on{display:block}
 </style>
 <script>(function(){ /* تُبقي أثر الضغطة ظاهرًا حتى مع اللمسة السريعة */
 addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.closest("button,.btn,summary,select,a");if(!t||t.disabled)return;t.classList.add("tap");setTimeout(function(){t.classList.remove("tap")},180)},{passive:true});
@@ -219,10 +216,10 @@ addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.clos
 <main>
   <div id="deny">هذه الصفحة للمدير فقط. <a href="login.html">تسجيل الدخول</a></div>
   <div id="panel" style="display:none">
-    <div id="menu"><a class="btn" data-m="general" href="#general">الإعدادات العامة</a><a class="btn" data-m="pending" href="#pending">طلبات الحسابات الجديدة</a><a class="btn" data-m="approved" href="#approved">الحسابات المفعّلة</a><a class="btn" data-m="approvers" href="#approvers">الموافقون على طلبات إضافة الطلاب</a></div><section data-s="general"><div id="general"></div></section>
-    <section data-s="pending"><h2>طلبات الحسابات الجديدة</h2><div id="pending"></div></section>
-    <section data-s="approved"><h2>الحسابات المفعّلة</h2><div id="approved"></div></section>
-    <section data-s="approvers"><h2>الموافقون على طلبات إضافة الطلاب</h2><div id="approvers"></div></section>
+    <div id="general"></div>
+    <h2>طلبات الحسابات الجديدة</h2><div id="pending"></div>
+    <h2>الحسابات المفعّلة</h2><div id="approved"></div>
+    <h2>الموافقون على طلبات إضافة الطلاب</h2><div id="approvers"></div>
   </div>
 </main>
 <script type="module">
@@ -403,12 +400,5 @@ onAuthStateChanged(auth, async user => {
   } catch (e) { $("deny").style.display = "block"; }
 });
 </script>
-<script>(function(){
-var q=new URLSearchParams(location.search).get("site"),menu=document.getElementById("menu");
-if(q)menu.querySelector('[data-m="general"]').remove(); /* الإعدادات العامة من «عام» فقط */
-function show(){var h=location.hash.slice(1),any=false;document.querySelectorAll("section[data-s]").forEach(function(x){var on=x.dataset.s===h;x.classList.toggle("on",on);any=any||on});menu.style.display=any?"none":"block";scrollTo(0,0)}
-addEventListener("hashchange",show);show();
-var back=document.querySelector("header a");if(back)back.addEventListener("click",function(e){if(location.hash){e.preventDefault();history.back()}});
-})();</script>
 </body>
 </html>
