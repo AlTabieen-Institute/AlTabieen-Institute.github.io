@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.29-49"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.29-50"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -804,7 +804,7 @@ function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
   const u = auth.currentUser;
   grid(v, [
-    ...(mgr() ? [["mosque", "المعهد", setPage("setInst")], ["quran", "الحلقات", setPage("setHal")], ["grid", "عام", setPage("setGen")]] : []),
+    ...(mgr() ? [["mosque", "المعهد", setPage("setInst")], ["quran", "الحلقات", setPage("setHal")], ["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])] : []),
     ...(u && u.providerData.some(p => p.providerId === "password") ? [["key", "تغيير كلمة المرور", setPage("setPass")]] : [])
   ]);
   v.append(h("button", { class: "btn o", style: "width:100%", onclick: () => signOut(auth) }, "تسجيل الخروج"));
@@ -1263,7 +1263,7 @@ async function viewAccounts(v) {
   let cc = ""; try { const d = await getDoc(doc(db, "config", "general")); cc = d.exists() ? d.data().countryCode || "" : ""; } catch (e) {}
   const box = h("div"); v.append(box);
   let studs; try { studs = (await loadStudents()).filter(s => !s.ownerUid); } catch (e) { return box.append(empty("تعذر تحميل الطلاب.")); }
-  if (!cc) box.append(h("div", { class: "sum" }, "لم يُحدَّد رمز الدولة بعد (الإعدادات ← عام ← رمز الدولة)، فلن تُرسل الرسائل إلا للأرقام المكتوبة برمز دولي (+)."));
+  if (!cc) box.append(h("div", { class: "sum" }, "لم يُحدَّد رمز الدولة بعد (الإعدادات ← رمز الدولة)، فلن تُرسل الرسائل إلا للأرقام المكتوبة برمز دولي (+)."));
   if (!studs.length) return box.append(empty("كل الطلاب مرتبطون بحسابات."));
   box.append(h("div", { class: "meta", style: "margin-bottom:8px" }, "طلاب بلا حساب: " + studs.length));
   studs.forEach(s => {
