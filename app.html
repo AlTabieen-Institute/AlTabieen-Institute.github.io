@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-34"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-38"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -232,7 +232,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { path: "مسار الحفظ", rank: "معيار المتميزين", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -320,7 +320,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = tab === "home" && !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => history.back();
@@ -558,7 +558,7 @@ function reqCard(d) {
   const x = d.data(), s = x.data;
   const c = h("div", { class: "card" }, h("b", {}, "طلب إضافة طالب: " + s.name),
     h("div", { class: "meta" }, "من: " + x.requesterName + " · " + (x.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + (s.halaqaName || ""))),
-    h("div", { class: "meta" }, "جوال ولي الأمر: " + (s.gphone || "-")));
+    h("div", { class: "meta" }, "رقم الجوال: " + (s.gphone || "-")));
   const ok = h("button", { class: "btn s" }, "موافقة"), no = h("button", { class: "btn s no" }, "رفض");
   ok.onclick = async () => {
     ok.disabled = no.disabled = true;
@@ -796,31 +796,42 @@ function viewBackup(v) {
     h("div", { class: "meta" }, "تُكتب السجلات المختارة فوق المطابقة لها، ولا يُحذف شيء. ولا تُنشأ بها حسابات دخول جديدة."),
     fi, h("button", { class: "btn o", style: "width:100%;margin-top:12px", onclick: () => fi.click() }, "اختيار ملف النسخة")), box);
 }
+/* لوحة التحكم: أزرار رئيسية، ولكل منها صفحة خياراتها */
+const toAdmin = q => { sessionStorage.setItem("tb_ret", sub || "1"); location.href = "admin.html" + q; };
+const grid = (v, items) => v.append(h("div", { class: "grid", style: "margin-bottom:12px" }, ...items.map(([ic, lb, fn]) => tile(ic, lb, fn))));
+const setPage = sub => () => go("settings", sub);
 function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
-  if (mgr()) {
-    const sec = (title, w, items) => v.append(h("details", { class: "card" }, h("summary", { style: "cursor:pointer;font-weight:700;padding:6px 0" }, title),
-      ...items.map(([label, sub]) => h("button", { class: "btn s o", style: "width:100%;margin-top:8px", onclick: () => { if (w) world = w; if (sub[0] === "@") { sessionStorage.setItem("tb_ret", "1"); location.href = "admin.html?site=" + sub.slice(1); } else go("settings", sub); } }, label))));
-    /* لوحة التحكم للضبط فقط؛ خدمات العمل اليومي في «الخدمات» */
-    sec("المعهد", "institute", [["المشرفون والحسابات", "@institute"], ["حسابات الطلاب", "accounts"], ["مسار الحفظ", "path"], ["معيار المتميزين", "rank"]]);
-    sec("الحلقات", "halaqa", [["المشرفون والحسابات", "@halaqa"], ["المساجد والحلقات", "manage"], ["حسابات الطلاب", "accounts"], ["مسار الحفظ", "path"], ["معيار المتميزين", "rank"]]);
-    sec("عام", null, [["النسخ الاحتياطي", "backup"]]);
-    v.append(h("a", { class: "btn", href: "admin.html", onclick: () => sessionStorage.setItem("tb_ret", "1"), style: "display:block;text-align:center;text-decoration:none;margin-bottom:10px" }, "الحسابات والموافقات"));
-  }
   const u = auth.currentUser;
-  if (u && u.providerData.some(p => p.providerId === "password")) {
-    const cur = h("input", { type: "password", autocomplete: "current-password" }), nw = h("input", { type: "password", autocomplete: "new-password" });
-    const sv = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "تغيير كلمة المرور");
-    sv.onclick = async () => {
-      if (nw.value.length < 8) return toast("كلمة المرور الجديدة 8 أحرف على الأقل.");
-      sv.disabled = true;
-      try { await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, cur.value)); await updatePassword(u, nw.value); cur.value = nw.value = ""; toast("تم تغيير كلمة المرور"); }
-      catch (e) { toast("كلمة المرور الحالية غير صحيحة."); }
-      sv.disabled = false;
-    };
-    v.append(h("div", { class: "card" }, h("b", {}, "تغيير كلمة المرور"), h("label", {}, "الحالية", cur), h("label", {}, "الجديدة", nw), sv));
-  }
+  grid(v, [
+    ...(mgr() ? [["mosque", "المعهد", setPage("setInst")], ["quran", "الحلقات", setPage("setHal")], ["grid", "عام", setPage("setGen")]] : []),
+    ...(u && u.providerData.some(p => p.providerId === "password") ? [["key", "تغيير كلمة المرور", setPage("setPass")]] : [])
+  ]);
   v.append(h("button", { class: "btn o", style: "width:100%", onclick: () => signOut(auth) }, "تسجيل الخروج"));
+}
+function viewSetGroup(v, w) {
+  if (!mgr()) return;
+  const open = sub => () => { world = w; go("settings", sub); };
+  grid(v, [["users", "المشرفون والحسابات", () => toAdmin("?site=" + w)], ...(w === "halaqa" ? [["mosque", "المساجد والحلقات", open("manage")]] : []),
+    ["key", "حسابات الطلاب", open("accounts")], ["quran", "مسار الحفظ", open("path")], ["star", "معيار المتميزين", open("rank")]]);
+}
+const viewSetInst = v => viewSetGroup(v, "institute"), viewSetHal = v => viewSetGroup(v, "halaqa");
+function viewSetGen(v) {
+  if (!mgr()) return;
+  grid(v, [["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")]]);
+}
+function viewSetPass(v) {
+  const u = auth.currentUser;
+  const cur = h("input", { type: "password", autocomplete: "current-password" }), nw = h("input", { type: "password", autocomplete: "new-password" });
+  const sv = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "تغيير كلمة المرور");
+  sv.onclick = async () => {
+    if (nw.value.length < 8) return toast("كلمة المرور الجديدة 8 أحرف على الأقل.");
+    sv.disabled = true;
+    try { await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, cur.value)); await updatePassword(u, nw.value); cur.value = nw.value = ""; toast("تم تغيير كلمة المرور"); }
+    catch (e) { toast("كلمة المرور الحالية غير صحيحة."); }
+    sv.disabled = false;
+  };
+  v.append(h("div", { class: "card" }, h("label", {}, "الحالية", cur), h("label", {}, "الجديدة", nw), sv));
 }
 
 /* ---------- تحميل البيانات ---------- */
@@ -863,8 +874,9 @@ async function viewStudents(v) {
 function stuCard(s, v) {
   const c = h("div", { class: "card" }, h("b", {}, s.name),
     h("div", { class: "meta" }, (s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "بدون حلقة")) + (s.memo ? " · " + s.memo : "")),
-    h("div", {}, "ولي الأمر: " + (s.guardian || "-") + " — ", tel(s.gphone)),
-    h("div", {}, "جوال الطالب: ", tel(s.phone)));
+    h("div", {}, "ولي الأمر: " + (s.guardian || "-")),
+    h("div", {}, "رقم الجوال: ", tel(s.gphone)));
+  c.append(accountArea(s));
   if (s.birth) c.append(h("div", { class: "meta" }, "تاريخ الميلاد: " + s.birth));
   if (mgr() && s.no) c.append(h("div", { class: "meta" }, "الرقم التسلسلي: " + fmtNo(s)));
   if (s.notes) c.append(h("div", { class: "meta" }, "ملاحظات: " + s.notes));
@@ -900,8 +912,7 @@ async function studentForm(v, s) {
   const save = h("button", { class: "btn", style: "width:100%;margin-top:18px" }, "حفظ");
   v.append(h("div", { class: "card" }, h("b", {}, s.id ? "تعديل بيانات طالب" : "إضافة طالب"),
     f("name", "اسم الطالب الثلاثي *"), f("birth", "تاريخ الميلاد", "date"),
-    f("guardian", "اسم ولي الأمر"), f("gphone", "جوال ولي الأمر *", "tel", { inputmode: "tel", dir: "ltr" }),
-    f("phone", "جوال الطالب", "tel", { inputmode: "tel", dir: "ltr" }),
+    f("guardian", "اسم ولي الأمر"), f("gphone", "رقم الجوال *", "tel", { inputmode: "tel", dir: "ltr" }),
     world === "halaqa" ? h("label", {}, "الحلقة *", sel) : "", f("memo", "الحفظ الحالي (مثال: سورة البقرة، الجزء 2)"),
     h("label", {}, "ملاحظات", notes),
     mgr() ? f("acc", "اسم مستخدم حساب الطالب (لربط حسابه، اختياري)", "text", { dir: "ltr", autocapitalize: "none" }) : "",
@@ -910,10 +921,9 @@ async function studentForm(v, s) {
   if (s.id && !mgr()) sel.disabled = true;
   if (me.role === "student") { F.memo.disabled = true; notes.disabled = true; }
   save.onclick = async () => {
-    const d = { name: F.name.value.trim(), birth: F.birth.value, guardian: F.guardian.value.trim(), phone: np(F.phone.value), gphone: np(F.gphone.value), memo: F.memo.value.trim(), notes: notes.value.trim() };
+    const d = { name: F.name.value.trim(), birth: F.birth.value, guardian: F.guardian.value.trim(), gphone: np(F.gphone.value), memo: F.memo.value.trim(), notes: notes.value.trim() };
     if ((!s.id || canAp) && d.name.split(/\s+/).filter(Boolean).length < 3) return toast("اكتب اسم الطالب الثلاثي.");
-    if (!/^\+?\d{8,15}$/.test(d.gphone)) return toast("جوال ولي الأمر غير صحيح.");
-    if (d.phone && !/^\+?\d{8,15}$/.test(d.phone)) return toast("جوال الطالب غير صحيح.");
+    if (!/^\+?\d{8,15}$/.test(d.gphone)) return toast("رقم الجوال غير صحيح.");
     d.world = world;
     if (s.id && !canAp) { /* تعديل مقيّد */ } else if (world === "halaqa") {
       const hl = hs.find(x => x.id === sel.value);
@@ -1172,6 +1182,47 @@ async function makeAccount(s) {
   }
   throw new Error("no unique username");
 }
+const WA_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.2A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 10h7M8.5 13.5h4.5"/></svg>';
+function credsBox(s, user, pw, cc) {
+  const msg = "السلام عليكم، تم إنشاء حساب الطالب " + s.name + " في معهد التابعين.\nالرابط: https://altabieen-institute.github.io\nاسم المستخدم: " + user + "\nكلمة المرور: " + pw + "\nيرجى تغيير كلمة المرور بعد أول دخول.";
+  return h("div", {}, h("b", {}, s.name + " — تم إنشاء الحساب"), h("div", { class: "meta" }, "كلمة المرور تظهر الآن فقط ولا تُحفظ:"),
+    h("div", { class: "card", style: "direction:ltr;text-align:left;user-select:all" }, "user: " + user, h("br"), "pass: " + pw), shareButtons(s, msg, cc));
+}
+/* نسخ البيانات وإرسالها على واتساب */
+function shareButtons(s, msg, cc) {
+  const wide = "width:100%;margin-top:8px;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px";
+  const copy = h("button", { class: "btn s o", style: wide }, "نسخ البيانات");
+  copy.onclick = async () => { try { await navigator.clipboard.writeText(msg); toast("تم النسخ"); } catch (e) { toast("تعذر النسخ."); } };
+  /* دون رقم دولي يفتح واتساب لتختار المستلم بنفسك */
+  const wa = h("a", { class: "btn s", style: wide + ";background:#128C4A;color:#fff", target: "_blank", rel: "noopener" });
+  const link = c => wa.setAttribute("href", "https://wa.me/" + (normPhone(s.gphone || s.phone, c) || "") + "?text=" + encodeURIComponent(msg));
+  link(cc || "");
+  if (cc === undefined) fetchTop("config", "general").then(c => link(c.countryCode || "")).catch(() => {});
+  wa.innerHTML = WA_ICON + "<span>إرسال على واتساب</span>";
+  return h("div", {}, copy, wa);
+}
+/* قسم حساب الطالب في بطاقته وفي صفحته */
+function accountArea(s) {
+  if (me.role === "student") return "";
+  if (s.ownerLogin) return h("div", {}, h("div", { class: "meta" }, "اسم المستخدم: " + s.ownerLogin), shareButtons(s, "السلام عليكم، حساب الطالب " + s.name + " في معهد التابعين.\nالرابط: https://altabieen-institute.github.io\nاسم المستخدم: " + s.ownerLogin));
+  if (s.ownerUid) return h("div", { class: "meta" }, "مرتبط بحساب.");
+  if (canAcc()) return accountButton(s);
+  return h("div", { class: "meta" }, "لا يوجد حساب. ينشئه المدير.");
+}
+function accountButton(s) {
+  const box = h("div"), b = h("button", { class: "btn s", style: "width:100%;margin-top:8px" }, "إنشاء حساب للطالب");
+  b.onclick = async () => {
+    if (!confirm("إنشاء حساب للطالب " + s.name + "؟")) return;
+    b.disabled = true; b.textContent = "جارٍ الإنشاء…";
+    try {
+      const c = await getDoc(doc(db, "config", "general")), { user, pw } = await makeAccount(s);
+      s.ownerUid = "new"; s.ownerLogin = user;
+      box.replaceChildren(credsBox(s, user, pw, c.exists() ? c.data().countryCode || "" : ""));
+    } catch (e) { toast("تعذر إنشاء الحساب."); b.disabled = false; b.textContent = "إنشاء حساب للطالب"; }
+  };
+  box.append(b);
+  return box;
+}
 async function viewAccounts(v) {
   if (!canAcc()) return v.append(empty("لا تملك صلاحية حسابات الطلاب."));
   let cc = ""; try { const d = await getDoc(doc(db, "config", "general")); cc = d.exists() ? d.data().countryCode || "" : ""; } catch (e) {}
@@ -1183,17 +1234,13 @@ async function viewAccounts(v) {
   studs.forEach(s => {
     const b = h("button", { class: "btn s" }, "إنشاء بيانات الدخول");
     const card = h("div", { class: "card" }, h("b", {}, s.name),
-      h("div", { class: "meta" }, (s.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + (s.halaqaName || "")) + " · جوال ولي الأمر: " + (s.gphone || s.phone || "-")), h("div", { class: "row" }, b));
+      h("div", { class: "meta" }, (s.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + (s.halaqaName || "")) + " · رقم الجوال: " + (s.gphone || s.phone || "-")), h("div", { class: "row" }, b));
     b.onclick = async () => {
       if (!confirm("إنشاء حساب للطالب " + s.name + "؟")) return;
       b.disabled = true;
       try {
         const { user, pw } = await makeAccount(s);
-        const msg = "السلام عليكم، تم إنشاء حساب الطالب " + s.name + " في معهد التابعين.\nالرابط: https://altabieen-institute.github.io\nاسم المستخدم: " + user + "\nكلمة المرور: " + pw + "\nيرجى تغيير كلمة المرور بعد أول دخول.";
-        const num = normPhone(s.gphone || s.phone, cc), lk = { class: "btn s", style: "text-decoration:none;text-align:center" };
-        card.replaceChildren(h("b", {}, s.name + " — تم إنشاء الحساب"), h("div", { class: "meta" }, "تظهر هذه البيانات الآن فقط ولا تُحفظ:"),
-          h("div", { class: "card", style: "direction:ltr;text-align:left" }, "user: " + user, h("br"), "pass: " + pw),
-          num ? h("div", { class: "row" }, h("a", { ...lk, href: "https://wa.me/" + num + "?text=" + encodeURIComponent(msg), target: "_blank", rel: "noopener" }, "واتساب"), h("a", { ...lk, class: "btn s o", href: "sms:+" + num + "?body=" + encodeURIComponent(msg) }, "رسالة نصية")) : h("div", { class: "meta" }, "لا يمكن الإرسال: الرقم بلا رمز دولة، وبانتظار تحديد مسؤول الموقع للرمز."));
+        card.replaceChildren(credsBox(s, user, pw, cc));
       } catch (e) { toast("تعذر إنشاء الحساب."); b.disabled = false; }
     };
     box.append(card);
@@ -1362,6 +1409,7 @@ function followStudent(v, s) {
   v.append(attBox, h("div", { class: "card" }, h("b", {}, s.name),
     h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "")),
     s.memo ? h("div", { class: "meta" }, "الحفظ الحالي: " + s.memo) : "",
+    accountArea(s),
     h("div", { class: "row" }, h("button", { class: "btn s o", onclick: () => go("services", "follow") }, "‹ القائمة"))), bar, gateMsg, formBox, hist);
 
   // الزر المفتوح يمتلئ بلونه، والبقية مفرغة بإطار لونها
@@ -1828,7 +1876,8 @@ onAuthStateChanged(auth, async u => {
     world = worlds()[0] || "halaqa";
     await tick;
     $("app").hidden = false; $("boot").remove(); render();
-    if (sessionStorage.getItem("tb_ret")) { sessionStorage.removeItem("tb_ret"); go("settings"); } /* العودة من صفحة الحسابات إلى لوحة التحكم */
+    const ret = sessionStorage.getItem("tb_ret");
+    if (ret) { sessionStorage.removeItem("tb_ret"); go("settings"); if (ret !== "1") go("settings", ret); } /* العودة من صفحة الحسابات إلى لوحة التحكم */
     if (!mgr()) setTimeout(() => buildOwn().catch(e => console.warn("build", e)), 5000);
     if (mgr()) setTimeout(() => recountPoints().catch(e => console.warn("recount", e)), 20000); /* لا يزاحم تحميل الشاشات */
   } catch (e) {
