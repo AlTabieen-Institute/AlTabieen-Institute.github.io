@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-38"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.29-45"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -232,7 +232,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -320,7 +320,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = tab === "home" && !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, setCc: viewSetCc, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => history.back();
@@ -798,7 +798,7 @@ function viewBackup(v) {
 }
 /* لوحة التحكم: أزرار رئيسية، ولكل منها صفحة خياراتها */
 const toAdmin = q => { sessionStorage.setItem("tb_ret", sub || "1"); location.href = "admin.html" + q; };
-const grid = (v, items) => v.append(h("div", { class: "grid", style: "margin-bottom:12px" }, ...items.map(([ic, lb, fn]) => tile(ic, lb, fn))));
+const grid = (v, items) => v.append(...items.map(([, lb, fn]) => h("button", { class: "btn", style: "width:100%;margin-bottom:12px", onclick: fn }, lb)));
 const setPage = sub => () => go("settings", sub);
 function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
@@ -818,7 +818,20 @@ function viewSetGroup(v, w) {
 const viewSetInst = v => viewSetGroup(v, "institute"), viewSetHal = v => viewSetGroup(v, "halaqa");
 function viewSetGen(v) {
   if (!mgr()) return;
-  grid(v, [["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")]]);
+  grid(v, [["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])]);
+}
+function viewSetCc(v) {
+  if (me.role !== "admin") return;
+  const sel = h("select", {}, h("option", { value: "" }, "— اختر الدولة —"), ...[["سوريا", "963"], ["تركيا", "90"], ["لبنان", "961"], ["الأردن", "962"], ["العراق", "964"], ["السعودية", "966"], ["الإمارات", "971"], ["قطر", "974"], ["الكويت", "965"], ["مصر", "20"], ["ألمانيا", "49"]].map(([n, k]) => h("option", { value: k }, n + " (+" + k + ")")));
+  const sv = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "حفظ");
+  fetchTop("config", "general").then(c => { const k = c.countryCode || ""; if (k && ![...sel.options].some(o => o.value === k)) sel.append(h("option", { value: k }, "+" + k)); sel.value = k; }).catch(() => toast("تعذر التحميل."));
+  sv.onclick = async () => {
+    if (!sel.value) return toast("اختر الدولة.");
+    sv.disabled = true;
+    try { await setDoc(doc(db, "config", "general"), { countryCode: sel.value }, { merge: true }); delete topDocs["config/general"]; toast("تم الحفظ"); } catch (e) { toast("تعذر الحفظ."); }
+    sv.disabled = false;
+  };
+  v.append(h("div", { class: "card" }, h("label", {}, "رمز الدولة لأرقام الجوال", sel), h("div", { class: "meta" }, "يُضاف أمام الأرقام المكتوبة دون رمز دولي عند الإرسال على واتساب."), sv));
 }
 function viewSetPass(v) {
   const u = auth.currentUser;
@@ -904,7 +917,7 @@ async function studentForm(v, s) {
   const canAp = mgr() || (await approveSites()).includes(s.siteId);
   let hs = []; try { hs = await loadHalaqat(); } catch (e) {}
   const F = {};
-  const f = (k, label, type = "text", ex = {}) => { F[k] = h("input", { type, value: s[k] || "", ...ex }); return h("label", {}, label, F[k]); };
+  const f = (k, label, type = "text", ex = {}) => { F[k] = h("input", { type, value: s[k] || "", ...ex }); if (ex.value !== undefined) F[k].value = ex.value; return h("label", {}, label, F[k]); };
   hs = hs.filter(x => !x.suspended);
   const sel = h("select", {}, h("option", { value: "" }, "— اختر الحلقة —"), ...hs.map(x => h("option", { value: x.id }, (x.mosqueName || "") + " — " + x.name)));
   sel.value = s.halaqaId || "";
@@ -915,7 +928,7 @@ async function studentForm(v, s) {
     f("guardian", "اسم ولي الأمر"), f("gphone", "رقم الجوال *", "tel", { inputmode: "tel", dir: "ltr" }),
     world === "halaqa" ? h("label", {}, "الحلقة *", sel) : "", f("memo", "الحفظ الحالي (مثال: سورة البقرة، الجزء 2)"),
     h("label", {}, "ملاحظات", notes),
-    mgr() ? f("acc", "اسم مستخدم حساب الطالب (لربط حسابه، اختياري)", "text", { dir: "ltr", autocapitalize: "none" }) : "",
+    mgr() ? f("acc", "اسم مستخدم حساب الطالب (لربط حسابه، اختياري)", "text", { dir: "ltr", autocapitalize: "none", value: s.ownerLogin || "" }) : "",
     save, h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: () => go("services", "students") }, "إلغاء")));
   if (s.id && !canAp) { F.name.disabled = F.birth.disabled = sel.disabled = true; }
   if (s.id && !mgr()) sel.disabled = true;
@@ -935,10 +948,10 @@ async function studentForm(v, s) {
     save.disabled = true;
     try {
       const acc = F.acc ? F.acc.value.trim().toLowerCase() : "";
-      if (acc) {
+      if (acc && acc !== (s.ownerLogin || "")) {
         const r = await getDocs(query(collection(db, "users"), where("login", "==", acc)));
         if (r.empty) { save.disabled = false; return toast("لا يوجد حساب بهذا الاسم."); }
-        d.ownerUid = r.docs[0].id;
+        d.ownerUid = r.docs[0].id; d.ownerLogin = acc;
       }
       if (s.id) {
         await updateDoc(doc(db, "students", s.id), d);
@@ -1193,13 +1206,35 @@ function shareButtons(s, msg, cc) {
   const wide = "width:100%;margin-top:8px;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px";
   const copy = h("button", { class: "btn s o", style: wide }, "نسخ البيانات");
   copy.onclick = async () => { try { await navigator.clipboard.writeText(msg); toast("تم النسخ"); } catch (e) { toast("تعذر النسخ."); } };
-  /* دون رقم دولي يفتح واتساب لتختار المستلم بنفسك */
-  const wa = h("a", { class: "btn s", style: wide + ";background:#128C4A;color:#fff", target: "_blank", rel: "noopener" });
-  const link = c => wa.setAttribute("href", "https://wa.me/" + (normPhone(s.gphone || s.phone, c) || "") + "?text=" + encodeURIComponent(msg));
+  /* على أندرويد زر لكل تطبيق؛ وإلا رابط واتساب العام. دون رقم دولي تختار المستلم بنفسك */
+  const apps = /android/i.test(navigator.userAgent) ? [["واتساب", "com.whatsapp"], ["واتساب أعمال", "com.whatsapp.w4b"]] : [["إرسال على واتساب", ""]];
+  const btns = apps.map(([lb, pkg]) => {
+    const el = h("a", { class: "btn s", style: wide + ";background:#128C4A;color:#fff", rel: "noopener", ...(pkg ? {} : { target: "_blank" }) });
+    el.innerHTML = WA_ICON + "<span>" + lb + "</span>";
+    return [el, pkg];
+  });
+  const link = c => {
+    const num = (normPhone(s.gphone || s.phone, c) || "").replace(/\D/g, ""), text = encodeURIComponent(msg);
+    btns.forEach(([el, pkg]) => el.setAttribute("href", pkg
+      ? "intent://send?" + (num ? "phone=" + num + "&" : "") + "text=" + text + "#Intent;scheme=whatsapp;package=" + pkg + ";S.browser_fallback_url=" + encodeURIComponent("https://wa.me/" + num + "?text=" + text) + ";end"
+      : "https://wa.me/" + num + "?text=" + text));
+  };
   link(cc || "");
   if (cc === undefined) fetchTop("config", "general").then(c => link(c.countryCode || "")).catch(() => {});
-  wa.innerHTML = WA_ICON + "<span>إرسال على واتساب</span>";
-  return h("div", {}, copy, wa);
+  if (apps.length === 1) return h("div", {}, copy, btns[0][0]);
+  /* زر واحد يفتح نافذة لاختيار التطبيق */
+  const open = h("button", { class: "btn s", style: wide + ";background:#128C4A;color:#fff" });
+  open.innerHTML = WA_ICON + "<span>إرسال على واتساب</span>";
+  open.onclick = () => {
+    const box = h("div", { style: "position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:24px" });
+    const close = () => box.remove();
+    btns.forEach(([el]) => el.addEventListener("click", () => setTimeout(close, 300), { once: true }));
+    box.onclick = e => { if (e.target === box) close(); };
+    box.append(h("div", { class: "card", style: "width:100%;max-width:340px;text-align:center" }, h("b", {}, "أرسل بواسطة"), ...btns.map(x => x[0]),
+      h("button", { class: "btn s o", style: "width:100%;margin-top:12px", onclick: close }, "إلغاء")));
+    document.body.append(box);
+  };
+  return h("div", {}, copy, open);
 }
 /* قسم حساب الطالب في بطاقته وفي صفحته */
 function accountArea(s) {
@@ -1228,7 +1263,7 @@ async function viewAccounts(v) {
   let cc = ""; try { const d = await getDoc(doc(db, "config", "general")); cc = d.exists() ? d.data().countryCode || "" : ""; } catch (e) {}
   const box = h("div"); v.append(box);
   let studs; try { studs = (await loadStudents()).filter(s => !s.ownerUid); } catch (e) { return box.append(empty("تعذر تحميل الطلاب.")); }
-  if (!cc) box.append(h("div", { class: "sum" }, "لم يحدد مسؤول الموقع رمز الدولة بعد، فلن تُرسل الرسائل إلا للأرقام المكتوبة برمز دولي (+)."));
+  if (!cc) box.append(h("div", { class: "sum" }, "لم يُحدَّد رمز الدولة بعد (الإعدادات ← عام ← رمز الدولة)، فلن تُرسل الرسائل إلا للأرقام المكتوبة برمز دولي (+)."));
   if (!studs.length) return box.append(empty("كل الطلاب مرتبطون بحسابات."));
   box.append(h("div", { class: "meta", style: "margin-bottom:8px" }, "طلاب بلا حساب: " + studs.length));
   studs.forEach(s => {
@@ -1409,7 +1444,6 @@ function followStudent(v, s) {
   v.append(attBox, h("div", { class: "card" }, h("b", {}, s.name),
     h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "")),
     s.memo ? h("div", { class: "meta" }, "الحفظ الحالي: " + s.memo) : "",
-    accountArea(s),
     h("div", { class: "row" }, h("button", { class: "btn s o", onclick: () => go("services", "follow") }, "‹ القائمة"))), bar, gateMsg, formBox, hist);
 
   // الزر المفتوح يمتلئ بلونه، والبقية مفرغة بإطار لونها
