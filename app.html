@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.29-45"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.29-47"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -232,7 +232,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", accNew: "إنشاء حسابات", accHas: "حسابات موجودة", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -320,7 +320,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = tab === "home" && !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, setCc: viewSetCc, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, setCc: viewSetCc, accNew: viewAccNew, accHas: viewAccHas, backup: viewBackup, reports: viewReports, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => history.back();
@@ -1258,8 +1258,24 @@ function accountButton(s) {
   box.append(b);
   return box;
 }
-async function viewAccounts(v) {
+function viewAccounts(v) {
   if (!canAcc()) return v.append(empty("لا تملك صلاحية حسابات الطلاب."));
+  grid(v, [["", "إنشاء حسابات للطلاب", setPage("accNew")], ["", "الطلاب الذين لديهم حسابات", setPage("accHas")]]);
+}
+async function viewAccHas(v) {
+  if (!canAcc()) return;
+  const wait = empty("جارٍ تحميل الأسماء…"), q = h("input", { placeholder: "ابحث باسم الطالب" }), list = h("div");
+  v.append(wait);
+  let studs; try { studs = (await loadStudents()).filter(s => s.ownerLogin); } catch (e) { wait.textContent = "تعذر تحميل الطلاب."; return; }
+  wait.remove();
+  const draw = () => {
+    const r = studs.filter(s => s.name.includes(q.value.trim()));
+    list.replaceChildren(...(r.length ? r.map(s => h("div", { class: "card" }, h("b", {}, s.name), accountArea(s))) : [empty("لا يوجد طلاب.")]));
+  };
+  q.oninput = draw; v.append(q, list); draw();
+}
+async function viewAccNew(v) {
+  if (!canAcc()) return;
   let cc = ""; try { const d = await getDoc(doc(db, "config", "general")); cc = d.exists() ? d.data().countryCode || "" : ""; } catch (e) {}
   const box = h("div"); v.append(box);
   let studs; try { studs = (await loadStudents()).filter(s => !s.ownerUid); } catch (e) { return box.append(empty("تعذر تحميل الطلاب.")); }
