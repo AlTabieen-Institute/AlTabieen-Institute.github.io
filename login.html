@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-32"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-34"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -173,10 +173,25 @@ input:focus,select:focus,textarea:focus{outline:3px solid rgba(172,123,10,.55);o
 details[open]>:not(summary),#view>*{animation:rise .2s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tap{transform:none!important}}
-.hg{display:inline-block;color:var(--gold);animation:flip 1.6s ease-in-out infinite}
-@keyframes flip{0%,20%{transform:rotate(0)}70%,100%{transform:rotate(180deg)}}
-#boot{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:var(--bg,#F6F2E1);font-weight:700}
-#boot .hg{font-size:56px}
+.hg{display:inline-block;line-height:0}
+.hg .tr,.hg .arc,.hg .frame,.hg .drip{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.hg .tr{stroke:rgba(172,123,10,.18);stroke-width:4}
+.hg .arc{stroke:var(--gold,#AC7B0A);stroke-width:4;stroke-dasharray:70 213;transform-origin:50px 50px;animation:spin 1.2s linear infinite}
+.hg .frame{stroke:var(--g,#044F1B);stroke-width:4}
+.hg .sand{fill:var(--gold,#AC7B0A)}
+.hg .top{transform-origin:50px 49px;animation:drain 2.4s linear infinite}
+.hg .bot{transform-origin:50px 75px;animation:fill 2.4s linear infinite}
+.hg .drip{stroke:var(--gold,#AC7B0A);stroke-width:2;stroke-dasharray:3 3;animation:drip .4s linear infinite}
+.hg .gl{transform-origin:50px 50px;animation:turn 2.4s cubic-bezier(.6,0,.3,1) infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes drain{0%{transform:scale(1)}80%,100%{transform:scale(0)}}
+@keyframes fill{0%{transform:scale(0)}80%,100%{transform:scale(1)}}
+@keyframes drip{to{stroke-dashoffset:-6}}
+@keyframes turn{0%,80%{transform:rotate(0)}100%{transform:rotate(180deg)}}
+#boot{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;background:var(--bg,#F6F2E1);color:var(--g,#044F1B);font-weight:700;font-size:1.1rem}
+#boot .hg{font-size:132px}
+#bootMsg{animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.45}}
 </style>
 <script>(function(){ /* تُبقي أثر الضغطة ظاهرًا حتى مع اللمسة السريعة */
 addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.closest("button,.btn,summary,select,a");if(!t||t.disabled)return;t.classList.add("tap");setTimeout(function(){t.classList.remove("tap")},180)},{passive:true});
@@ -186,6 +201,7 @@ addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.clos
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js">
 </head>
 <body class="auth-page">
+<div id="boot"><span class="hg"><svg viewBox="0 0 100 100" width="1em" height="1em" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="45"/><circle class="arc" cx="50" cy="50" r="45"/><g class="gl"><path class="sand top" d="M37 31h26C61 40 52 44 50 49 48 44 39 40 37 31z"/><path class="sand bot" d="M34 75c2-10 10-14 16-16 6 2 14 6 16 16z"/><path class="drip" d="M50 49v24"/><path class="frame" d="M30 22h40M30 78h40M34 23c0 15 14 19 14 27S34 62 34 77M66 23c0 15-14 19-14 27s14 12 14 27"/></g></svg></span><div id="bootMsg">انتظر التحميل…</div></div>
 <div class="auth">
   <img class="crest" src="logo-light-vector.svg" alt="معهد التابعين" width="116" height="140">
   
@@ -264,7 +280,8 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const views = ["loginView","homeView","noRoleView"];
-const show = v => views.forEach(x => $(x).style.display = x === v ? "block" : "none");
+const boot = on => $("boot").style.display = on ? "flex" : "none";
+const show = v => { boot(false); views.forEach(x => $(x).style.display = x === v ? "block" : "none"); };
 
 function msg(t){ const m=$("msg"); m.textContent=t||""; m.classList.toggle("on",!!t); }
 
@@ -320,6 +337,7 @@ $("rqSend").onclick = async e => {
 
 onAuthStateChanged(auth, async user => {
   if (!user) { show("loginView"); return; }
+  boot(true); /* لا تظهر صفحة الدخول أثناء التحقق */
   try {
     const snap = await getDoc(doc(db, "users", user.uid));
     const st = snap.exists() ? snap.data().status : "";
