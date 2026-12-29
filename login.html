@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-30"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-32"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -23,7 +23,7 @@ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r
 <link rel="apple-touch-icon" href="logo-6x.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media=\'all\'">
 <style>
 :root{
 --g:#044F1B;--g-m:#0A6A2A;--g-d:#023312;--g-s:#E5EFE7;--g-xs:#F1F6F2;
@@ -173,10 +173,17 @@ input:focus,select:focus,textarea:focus{outline:3px solid rgba(172,123,10,.55);o
 details[open]>:not(summary),#view>*{animation:rise .2s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tap{transform:none!important}}
+.hg{display:inline-block;color:var(--gold);animation:flip 1.6s ease-in-out infinite}
+@keyframes flip{0%,20%{transform:rotate(0)}70%,100%{transform:rotate(180deg)}}
+#boot{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:var(--bg,#F6F2E1);font-weight:700}
+#boot .hg{font-size:56px}
 </style>
 <script>(function(){ /* تُبقي أثر الضغطة ظاهرًا حتى مع اللمسة السريعة */
 addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.closest("button,.btn,summary,select,a");if(!t||t.disabled)return;t.classList.add("tap");setTimeout(function(){t.classList.remove("tap")},180)},{passive:true});
 })();</script>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js">
 </head>
 <body class="auth-page">
 <div class="auth">

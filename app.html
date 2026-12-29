@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.28-30"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.28-32"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -23,7 +23,7 @@ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r
 <link rel="apple-touch-icon" href="logo-6x.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media=\'all\'">
 <style>
 :root{
 --g:#044F1B;--g-m:#0A6A2A;--g-d:#023312;--g-s:#E5EFE7;--g-xs:#F1F6F2;
@@ -173,12 +173,20 @@ input:focus,select:focus,textarea:focus{outline:3px solid rgba(172,123,10,.55);o
 details[open]>:not(summary),#view>*{animation:rise .2s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tap{transform:none!important}}
+.hg{display:inline-block;color:var(--gold);animation:flip 1.6s ease-in-out infinite}
+@keyframes flip{0%,20%{transform:rotate(0)}70%,100%{transform:rotate(180deg)}}
+#boot{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:var(--bg,#F6F2E1);font-weight:700}
+#boot .hg{font-size:56px}
 </style>
 <script>(function(){ /* تُبقي أثر الضغطة ظاهرًا حتى مع اللمسة السريعة */
 addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.closest("button,.btn,summary,select,a");if(!t||t.disabled)return;t.classList.add("tap");setTimeout(function(){t.classList.remove("tap")},180)},{passive:true});
 })();</script>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js">
 </head>
 <body class="app">
+<div id="boot"><span class="hg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/><path d="M9.5 19h5L12 16z" fill="currentColor"/></svg></span><div id="bootMsg">انتظر التحميل…</div></div>
 <div id="app" hidden>
   <header><button id="back" hidden aria-label="رجوع">›</button><h1 id="title"></h1><img class="wm" src="wordmark-vector.svg" alt="معهد التابعين" width="72" height="36"></header>
   <main id="view"></main>
@@ -232,7 +240,11 @@ let tt;
 const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(tt); tt = setTimeout(() => t.style.display = "none", 2600); };
 const np = n => (n || "").replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[\s-]/g, "");
 const tel = n => /^\+?\d+$/.test(n || "") ? h("a", { href: "tel:" + n, class: "ltr" }, n) : "-";
-const empty = t => h("p", { class: "empty" }, t);
+const empty = t => {
+  const p = h("p", { class: "empty" }, t);
+  if (t.startsWith("جارٍ")) { const i = h("span", { class: "hg", style: "display:block;font-size:40px;width:40px;margin:0 auto 8px" }); i.innerHTML = '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/><path d="M9.5 19h5L12 16z" fill="currentColor"/></svg>'; p.prepend(i); }
+  return p;
+};
 const ICONS = {"key": "<circle cx=\"8\" cy=\"15\" r=\"4\"/><path d=\"M11 12l9-9M16 7l3 3\"/>", "home": "<path d=\"M3 11l9-8 9 8\"/><path d=\"M5 10v10h14V10\"/><path d=\"M10 20v-6h4v6\"/>", "grid": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/>", "bell": "<path d=\"M6 16v-5a6 6 0 0112 0v5l2 2H4z\"/><path d=\"M10 21a2 2 0 004 0\"/>", "sliders": "<path d=\"M4 7h10M18 7h2M4 17h2M10 17h10\"/><circle cx=\"16\" cy=\"7\" r=\"2\"/><circle cx=\"8\" cy=\"17\" r=\"2\"/>", "quran": "<path d=\"M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13C17 4 14 4.5 12 6z\"/><path d=\"M12 6v13\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"6\"/><path d=\"M20 20l-4.5-4.5\"/>", "calendar": "<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/>", "chart": "<path d=\"M4 20V4M4 20h16\"/><path d=\"M8 16v-5M12 16V8M16 16v-8\"/>", "mosque": "<path d=\"M12 3c-1 2-3 3-3 5.5a3 3 0 006 0C15 6 13 5 12 3z\"/><path d=\"M5 21V12l3-2M19 21V12l-3-2M3 21h18M10 21v-4a2 2 0 014 0v4\"/>", "exam": "<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 4h6v3H9zM8.5 12h7M8.5 16h5\"/>", "target": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/><circle cx=\"12\" cy=\"12\" r=\".8\"/>", "star": "<path d=\"M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z\"/>", "users": "<circle cx=\"9\" cy=\"8\" r=\"3.2\"/><path d=\"M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6\"/><circle cx=\"17\" cy=\"9\" r=\"2.4\"/><path d=\"M17 14c2.6 0 4 2 4 5\"/>", "student": "<path d=\"M2 9l10-5 10 5-10 5z\"/><path d=\"M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5\"/>", "library": "<path d=\"M5 4v16M9 4v16\"/><rect x=\"12\" y=\"5\" width=\"4\" height=\"15\" rx=\".5\" transform=\"rotate(-8 14 12)\"/><path d=\"M3 20h18\"/>", "plus": "<path d=\"M12 5v14M5 12h14\"/>"};
 const svg = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + "</svg>";
 const tile = (ic, lb, fn, soon) => { const b = h("b"); b.innerHTML = svg(ic); return h("button", { class: "tile" + (soon ? " soon" : ""), onclick: fn }, b, lb); };
@@ -404,7 +416,7 @@ const makeTops = (P, part) => {
   }
   return out;
 };
-const boardData = P => ({ names: { ...(P.names || {}) }, q: prune(P.q), a: prune(P.a), prog: { ...(P.prog || {}) } });
+const boardData = P => ({ names: { ...(P.names || {}) }, q: prune(P.q), a: prune(P.a), prog: { ...(P.prog || {}) }, built: !!P.built });
 async function editBoard(id, change) {
   await loadRank();
   const pref = doc(db, "points", id), tref = doc(db, "tops", id);
@@ -1737,6 +1749,27 @@ async function viewTop(v) {
 
 /* ---------- الدخول ---------- */
 /* إعادة حساب النقاط من سجلات المتابعة: مرة يوميًا عند فتح المدير للموقع */
+/* المشرف يبني بيانات مجموعته بنفسه مرة واحدة، دون انتظار المدير */
+async function buildOwn() {
+  const filters = me.role === "halaqa" ? [["halaqaUid", me.uid]] : me.role === "institute" ? [["siteId", "institute"]] : me.role === "supervisor" ? sites().map(x => ["siteId", x]) : [];
+  if (!filters.length) return;
+  const get = async c => (await Promise.all(filters.map(([k, v]) => getDocs(query(collection(db, c), where(k, "==", v)))))).flatMap(r => r.docs.map(d => ({ id: d.id, ...d.data() })));
+  const studs = await get("students"), need = new Set();
+  for (const id of new Set(studs.map(scopeOf))) if (id !== "none" && !((await getDoc(doc(db, "points", id))).data() || {}).built) need.add(id);
+  if (!need.size) return;
+  const [rs, as] = await Promise.all([get("follow"), get("attendance")]);
+  await loadPaths();
+  for (const id of need) await editBoard(id, P => {
+    for (const s of studs.filter(x => scopeOf(x) === id)) {
+      const mine = rs.filter(r => r.studentId === s.id);
+      P.names[s.id] = s.name;
+      mine.filter(r => r.dayKey >= sinceKey()).forEach(r => (P.q[s.id] ||= {})[r.dayKey + "_" + r.type] = r.grade);
+      as.filter(r => r.studentId === s.id && +r.date.replace(/-/g, "") >= sinceKey()).forEach(r => (P.a[s.id] ||= {})[r.date.replace(/-/g, "")] = r.status);
+      P.prog[s.id] = reachOf(mine, pathOf(s.world));
+    }
+    P.built = true;
+  });
+}
 async function recountPoints(force) {
   const today = dayKey(), mark = "tb_recount2";
   try { if (!force && localStorage.getItem(mark) === String(today)) return; } catch (e) {}
@@ -1760,6 +1793,7 @@ async function recountPoints(force) {
     by.forEach((list, id) => { const s = studs.get(id); if (s) board(s).prog[id] = reachOf(list, pathOf(s.world)); });
   } else studs.forEach(s => { const p = known(s.id); if (p !== undefined) board(s).prog[s.id] = p; });
   for (const [id, b] of boards) {
+    b.built = true;
     const w = writeBatch(db);
     w.set(doc(db, "points", id), b); w.set(doc(db, "tops", id), makeTops(b, partOf(id)));
     await w.commit();
@@ -1776,10 +1810,15 @@ onAuthStateChanged(auth, async u => {
     me = { uid: u.uid, name: d.name || "", role: d.role, sites: d.scope || [], reports: !!d.canReports, accts: d.canStudentAccounts === true };
     world = worlds()[0] || "halaqa";
     await tick;
-    $("app").hidden = false; render();
+    $("app").hidden = false; $("boot").remove(); render();
     if (sessionStorage.getItem("tb_ret")) { sessionStorage.removeItem("tb_ret"); go("settings"); } /* العودة من صفحة الحسابات إلى لوحة التحكم */
+    if (!mgr()) setTimeout(() => buildOwn().catch(e => console.warn("build", e)), 5000);
     if (mgr()) setTimeout(() => recountPoints().catch(e => console.warn("recount", e)), 20000); /* لا يزاحم تحميل الشاشات */
-  } catch (e) { await signOut(auth); }
+  } catch (e) {
+    if (e.code !== "unavailable") return void await signOut(auth);
+    /* انقطاع الاتصال لا يُخرج المستخدم من حسابه */
+    $("bootMsg").replaceChildren("تعذر الاتصال. ", h("button", { class: "btn s", onclick: () => location.reload() }, "إعادة المحاولة"));
+  }
 });
 </script>
 </body>
