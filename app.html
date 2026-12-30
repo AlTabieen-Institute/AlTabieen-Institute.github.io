@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.30-65"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.30-66"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -246,7 +246,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المركز", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المعهد", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -416,7 +416,7 @@ async function buildReport(x, A, B) {
   const total = ty => F.filter(r => r.type === ty).reduce((n, r) => n + pagesOf(r, P), 0);
   const tal = S.reduce((n, r) => n + pagesOf(r.talqin, P), 0), talTxt = t => t ? aya(t.fromS, t.fromA) + " إلى " + aya(t.toS, t.toA) : "";
   const acts = S.flatMap(r => (r.acts || []).map(a => ({ ...a, date: r.date })));
-  const head = [["اسم المركز", (gen.data() || {}).centerName || DEF_CENTER, inst ? "القسم" : "اسم الحلقة", inst ? "المعهد" : x.name], inst ? ((gen.data() || {}).instName ? ["مشرف المعهد", gen.data().instName, "المكان", "معهد التابعين"] : ["المكان", "معهد التابعين"]) : ["اسم المعلم", x.teacherName || "-", "المكان", x.mosqueName || "-"],
+  const head = [["اسم المعهد", (gen.data() || {}).centerName || DEF_CENTER, inst ? "القسم" : "اسم الحلقة", inst ? "المعهد" : x.name], inst ? ((gen.data() || {}).instName ? ["مشرف المعهد", gen.data().instName, "المكان", gen.data().centerName || DEF_CENTER] : ["المكان", (gen.data() || {}).centerName || DEF_CENTER]) : ["اسم المعلم", x.teacherName || "-", "المكان", x.mosqueName || "-"],
     daily ? ["اليوم", dayName(A), "التاريخ", hDate(A) + " الموافق " + gDate(A) + " م"] : ["هجري", "من " + hDate(A) + " إلى " + hDate(B), "ميلادي", "من " + gDate(A) + " إلى " + gDate(B) + " م"]];
   const info = h("table", { class: "info" }, h("tbody", {}, ...head.map(r => r.length === 2 ? h("tr", {}, h("th", {}, r[0]), h("td", { colspan: 3 }, r[1])) : h("tr", {}, h("th", {}, r[0]), h("td", {}, r[1]), h("th", {}, r[2]), h("td", {}, r[3])))));
   let sum, detail;
@@ -553,16 +553,23 @@ async function viewRepPdf(v) {
   const out = h("div"), show = h("button", { class: "btn", style: "width:100%;margin-top:10px" }, "عرض التقرير");
   kind.onchange = () => { L1.hidden = kind.value === "r"; L2.hidden = kind.value !== "r"; }; kind.onchange();
   v.append(h("div", { class: "card" }, world === "institute" ? "" : h("label", {}, "الحلقة", sel), h("label", {}, "نوع التقرير", kind), L1, L2, show), out);
+  let shown = false, turn = 0;
+  const refresh = () => { if (shown) show.onclick(); };
+  sel.onchange = one.onchange = from.onchange = to.onchange = refresh;
+  const toggle = kind.onchange;
+  kind.onchange = () => { toggle(); refresh(); };
   show.onclick = async () => {
+    const my = ++turn; shown = true;
     const iso = d => d.toISOString().slice(0, 10), add = (d, n) => new Date(d.getTime() + n * 864e5);
     let A = kind.value === "r" ? from.value : one.value, B = kind.value === "r" ? to.value : one.value;
     if (!A || !B || A > B) return toast("اختر تاريخًا صحيحًا.");
     const d = new Date(A + "T00:00:00Z");
     if (kind.value === "w") { const s = add(d, -((d.getUTCDay() + 1) % 7)); A = iso(s); B = iso(add(s, 6)); }
     if (kind.value === "m") { A = A.slice(0, 8) + "01"; B = iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); }
-    out.replaceChildren(empty("جارٍ التحميل…")); show.disabled = true;
+    out.replaceChildren(empty("جارٍ التحميل…"));
     try {
       const x = hs.find(y => y.id === sel.value) || hs[0], rep = await buildReport(x, A, B);
+      if (my !== turn) return; /* تغير الاختيار أثناء التحميل */
       const pdf = h("button", { class: "btn", style: "width:100%;margin:10px 0" }, "حفظ PDF");
       pdf.onclick = () => {
         document.getElementById("print")?.remove();
@@ -572,8 +579,7 @@ async function viewRepPdf(v) {
         setTimeout(() => document.title = old, 1000);
       };
       out.replaceChildren(pdf, h("div", { style: "overflow-x:auto" }, rep));
-    } catch (e) { console.warn(e); out.replaceChildren(empty("تعذر تحميل التقرير. تأكد من نشر القواعد الأخيرة.")); }
-    show.disabled = false;
+    } catch (e) { console.warn(e); if (my === turn) out.replaceChildren(empty("تعذر تحميل التقرير. تأكد من نشر القواعد الأخيرة.")); }
   };
 }
 /* ---------- معيار المتميزين: التقدم + العلامة + الحضور ----------
@@ -988,7 +994,7 @@ function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
   const u = auth.currentUser;
   grid(v, [
-    ...(mgr() ? [["mosque", "المعهد", setPage("setInst")], ["quran", "الحلقات", setPage("setHal")], ["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")], ["grid", "قوائم الأنشطة", setPage("lists")], ["grid", "اسم المركز", setPage("center")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])] : []),
+    ...(mgr() ? [["mosque", "المعهد", setPage("setInst")], ["quran", "الحلقات", setPage("setHal")], ["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")], ["grid", "قوائم الأنشطة", setPage("lists")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])] : []),
     ...(u && u.providerData.some(p => p.providerId === "password") ? [["key", "تغيير كلمة المرور", setPage("setPass")]] : [])
   ]);
   v.append(h("button", { class: "btn o", style: "width:100%", onclick: () => signOut(auth) }, "تسجيل الخروج"));
@@ -997,7 +1003,7 @@ function viewSetGroup(v, w) {
   if (!mgr()) return;
   const open = sub => () => { world = w; go("settings", sub); };
   grid(v, [["users", "المشرفون والحسابات", () => toAdmin("?site=" + w)], ...(w === "halaqa" ? [["mosque", "المساجد والحلقات", open("manage")]] : []),
-    ["key", "حسابات الطلاب", open("accounts")], ["quran", "مسار الحفظ", open("path")], ["star", "معيار المتميزين", open("rank")], ...(w === "institute" ? [["users", "اسم مشرف المعهد", open("instName")]] : [])]);
+    ["key", "حسابات الطلاب", open("accounts")], ["quran", "مسار الحفظ", open("path")], ["star", "معيار المتميزين", open("rank")], ...(w === "institute" ? [["grid", "اسم المعهد", open("center")], ["users", "اسم مشرف المعهد", open("instName")]] : [])]);
 }
 const viewSetInst = v => viewSetGroup(v, "institute"), viewSetHal = v => viewSetGroup(v, "halaqa");
 function viewSetGen(v) {
@@ -1686,7 +1692,7 @@ function viewCenter(v) {
     try { await setDoc(doc(db, "config", "general"), { centerName: cn.value.trim() }, { merge: true }); delete topDocs["config/general"]; toast("تم الحفظ"); } catch (e) { toast("تعذر الحفظ."); }
     sv.disabled = false;
   };
-  v.append(h("div", { class: "card" }, h("label", {}, "اسم المركز في رأس التقارير", cn), sv));
+  v.append(h("div", { class: "card" }, h("label", {}, "اسم المعهد (في رأس التقارير وعنوان المتابعة)", cn), sv));
 }
 function viewInstName(v) {
   if (!mgr()) return;
