@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.30-67"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.30-68"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -206,11 +206,13 @@ var p=null, app=matchMedia("(display-mode: standalone)").matches||navigator.stan
 addEventListener("beforeinstallprompt",function(e){e.preventDefault();p=e});
 addEventListener("appinstalled",function(){document.querySelectorAll("[data-install]").forEach(function(b){b.hidden=true})});
 window.tbInstalled=app;
-window.tbInstall=function(){
-  if(p){p.prompt();p=null;return}
-  alert(/iphone|ipad/i.test(navigator.userAgent)?"من زر المشاركة في المتصفح اختر «إضافة إلى الشاشة الرئيسية».":"من قائمة المتصفح (⋮) اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». وإن كان مثبتًا فافتحه من أيقونته.");
-};
-addEventListener("DOMContentLoaded",function(){if(app)document.querySelectorAll("[data-install]").forEach(function(b){b.hidden=true})});
+/* الزر يظهر فقط حين يسمح المتصفح بالتثبيت المباشر، ودون أي رسائل */
+var sync=function(){document.querySelectorAll("[data-install]").forEach(function(b){b.style.display=p&&!app?"":"none"})};
+window.tbInstall=function(){if(p){p.prompt();p=null;sync()}};
+window.tbSync=sync;
+addEventListener("beforeinstallprompt",sync);
+addEventListener("appinstalled",function(){p=null;sync()});
+addEventListener("DOMContentLoaded",sync);
 })();</script>
 </head>
 <body class="auth-page">
@@ -236,7 +238,7 @@ addEventListener("DOMContentLoaded",function(){if(app)document.querySelectorAll(
       <p class="hint" style="text-align:center"><a href="#" id="forgot">نسيت كلمة المرور؟</a></p>
       <div class="msg" id="msg" role="alert"></div>
       <p class="hint">ليس لديك حساب؟ <a href="register.html">اطلب حسابًا جديدًا</a></p>
-<button type="button" class="btn g" data-install onclick="tbInstall()" style="width:100%;margin-top:10px">تحميل التطبيق</button>
+<button type="button" class="btn g" data-install onclick="tbInstall()" style="width:100%;margin-top:10px;display:none">تحميل التطبيق</button>
     </section>
 
     <section class="auth-card" id="homeView" style="display:none">
