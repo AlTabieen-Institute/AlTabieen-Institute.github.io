@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.30-57"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.30-58"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -421,7 +421,7 @@ async function buildReport(x, A, B) {
   let sum, detail;
   if (daily) {
     sum = table([["طلاب الحلقة", "عدد الحضور", "صفحات الحفظ", "صفحات الربط والتثبيت", "صفحات المراجعة"]], [[list.length, T.filter(came).length, fx(total("hifz")), fx(total("rabt")), fx(total("muraja"))]]);
-    const rows = list.filter(s => F.some(r => r.studentId === s.id) || T.some(r => r.studentId === s.id && came(r))).map((s, i) => [i + 1, s.name, ...TY.flatMap(ty => { const r = F.find(f => f.studentId === s.id && f.type === ty); return r ? [aya(r.fromS, r.fromA), aya(r.toS, r.toA), r.grade, fx(pagesOf(r, P))] : ["", "", "", ""]; })]);
+    const rows = list.filter(s => F.some(r => r.studentId === s.id) || T.some(r => r.studentId === s.id && came(r))).map((s, i) => [i + 1, s.name, ...TY.flatMap(ty => { const r = F.find(f => f.studentId === s.id && f.type === ty); return r ? [aya(r.fromS, r.fromA), aya(r.toS, r.toA), grTxt(r.grade), fx(pagesOf(r, P))] : ["", "", "", ""]; })]);
     detail = table([[["م", 1, 2], ["اسم الطالب", 1, 2], ["حفظ", 4], ["ربط وتثبيت", 4], ["مراجعة", 4]], [0, 1, 2].flatMap(() => ["من", "إلى", "الدرجة", "الصفحات"])], rows);
   } else {
     sum = table([["طلاب الحلقة", "الطلاب المنتظمون", "أيام الدوام", "أجزاء الحفظ", "أجزاء الربط والتثبيت", "أجزاء المراجعة", "صفحات التلقين", "دروس التجويد", "دروس المنهج", "اللقاءات التربوية"]],
@@ -440,7 +440,7 @@ async function buildReport(x, A, B) {
     g.length ? block("التلقين والتجويد", table([["م", "اليوم", "عدد الحضور", "التلقين", "عدد الصفحات", "التجويد"]], g.map((r, i) => [i + 1, when(r), cameOn(r.date), talTxt(r.talqin), r.talqin ? fx(pagesOf(r.talqin, P)) : "", r.tajweed])) ) : "",
     c.length ? block("المنهج المصاحب", table([["م", "اليوم", "عدد الحضور", "المادة", "الدرس"]], c.map((r, i) => [i + 1, when(r), cameOn(r.date), r.subject, r.lesson]))) : "",
     acts.length ? block("اللقاء التربوي", table([["م", "اليوم", "عدد الحضور", "المجال", "نوع النشاط", "اسم النشاط", "مقدم النشاط"]], acts.map((a, i) => [i + 1, when(a), cameOn(a.date), a.field, a.type, a.name, a.presenter]))) : "",
-    h("p", { class: "key" }, "مفتاح الدرجات: (0 لم يسمّع) - (1-2 إعادة) - (3-4 ضعيف، إعادة) - (5 ضعيف) - (6 وسط) - (7 جيد) - (8 جيد جداً) - (9-10 ممتاز)"));
+    h("p", { class: "key" }, "مفتاح الدرجات: (0 لم يسمّع) - (1 - 2 إعادة) - (3 - 4 ضعيف إعادة) - (5 مقبول) - (6 وسط) - (7 جيّد) - (8 جيّد جدّا) - (9 - 10 ممتاز)"));
 }
 async function viewReports(v) {
   if (!(mgr() || me.reports)) return v.append(empty("لا تملك صلاحية التقارير."));
@@ -1431,14 +1431,12 @@ const SUR = [["الفاتحة",7],["البقرة",286],["آل عمران",200],[
 ["القارعة",11],["التكاثر",8],["العصر",3],["الهمزة",9],["الفيل",5],["قريش",4],["الماعون",7],["الكوثر",3],["الكافرون",6],["النصر",3],
 ["المسد",5],["الإخلاص",4],["الفلق",5],["الناس",6]];
 const FT = { hifz: "حفظ", rabt: "ربط وتثبيت", muraja: "مراجعة" };
-const GR = ["لم يسمع المقرر", "إعادة", "إعادة", "ضعيف (إعادة)", "ضعيف (إعادة)", "ضعيف", "وسط", "جيد", "جيد جداً", "ممتاز", "ممتاز"];
+const GR = ["لم يسمّع", "إعادة", "إعادة", "ضعيف إعادة", "ضعيف إعادة", "مقبول", "وسط", "جيّد", "جيّد جدّا", "ممتاز", "ممتاز"];
 const grCls = g => g <= 4 ? "no" : g <= 6 ? "wa" : g <= 8 ? "ex" : "ok";
 const canFollow = () => staff() || canReq();
 // «سورة الفاتحة من 1 إلى 5»، وإن امتدت: «من سورة البقرة آية 280 إلى سورة آل عمران آية 5»
-const rng = r => r.fromS === r.toS
-  ? "سورة " + SUR[r.fromS - 1][0] + (r.fromA === r.toA ? " آية " + r.fromA : " من " + r.fromA + " إلى " + r.toA)
-  : "من سورة " + SUR[r.fromS - 1][0] + " آية " + r.fromA + " إلى سورة " + SUR[r.toS - 1][0] + " آية " + r.toA;
-const full = (a, b) => "من سورة " + SUR[a[0] - 1][0] + " آية " + a[1] + " إلى سورة " + SUR[b[0] - 1][0] + " آية " + b[1];
+const rng = r => full([r.fromS, r.fromA], [r.toS, r.toA]);
+const full = (a, b) => SUR[a[0] - 1][0] + " " + a[1] + " إلى " + SUR[b[0] - 1][0] + " " + b[1];
 /* المحفوظ: من أول موضع إلى أبعد موضع نجح فيه بحسب المسار */
 const memoRange = (recs, p) => {
   const ok = recs.filter(r => r.type === "hifz" && r.grade >= 5 && p.pos(r.fromS, r.fromA) >= 0 && p.pos(r.toS, r.toA) >= 0);
@@ -1446,7 +1444,7 @@ const memoRange = (recs, p) => {
   const lo = ok.reduce((m, r) => p.pos(r.fromS, r.fromA) < p.pos(m.fromS, m.fromA) ? r : m), hi = farthest(ok, p);
   return full([lo.fromS, lo.fromA], [hi.toS, hi.toA]);
 };
-const grTxt = g => GR[g] + " (" + g + " من 10)";
+const grTxt = g => (g === 10 ? "10" : Number(g).toFixed(1)) + " - " + GR[g];
 const RC = "color:#8A6416;font-weight:500";   // لون المقطع المقروء (ذهبي داكن مميز)
 const ms = x => x.createdAt && x.createdAt.toMillis ? x.createdAt.toMillis() : 0;
 const newer = (a, b) => (b.dayKey - a.dayKey) || (ms(b) - ms(a));
@@ -1611,7 +1609,7 @@ function viewLists(v) {
 const folCache = {}; /* في الذاكرة فقط: تظهر الأسماء فورًا عند الرجوع للقائمة */
 async function viewFollow(v) {
   /* العنوان يبيّن القسم: الحلقات، أو اسم المركز للمعهد */
-  const title = n => { if (sub === "follow") $("title").textContent = "المتابعة (" + n + ")"; };
+  const title = n => { if (sub === "follow") $("title").replaceChildren("المتابعة ", h("small", { style: "font-size:.55em" }, "(" + n + ")")); };
   const inst = arg && arg.st ? arg.st.world === "institute" : world === "institute";
   if (!inst) title("الحلقات");
   else {
@@ -1646,7 +1644,7 @@ async function viewFollow(v) {
       list.append(h("button", { class: "card between", style, onclick: () => go("services", "follow", { st: s }) },
         h("div", {}, h("b", {}, s.name),
           h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "")),
-          ...(f ? f.map(x => h("div", { class: "meta", style: "margin-top:6px" }, h("div", { style: RC }, FT[x.type] + ": " + full([x.fromS, x.fromA], [x.toS, x.toA])), h("div", {}, grTxt(x.grade)))) : [])),
+          ...(f ? f.map(x => h("div", { class: "meta", style: "margin-top:6px" }, h("div", { style: RC }, FT[x.type] + ": " + full([x.fromS, x.fromA], [x.toS, x.toA])), h("div", {}, "العلامة: " + grTxt(x.grade)))) : [])),
         f ? h("b", { style: "color:var(--g);font-size:1.3rem" }, "✓") : gray ? h("span", { class: "pill " + (a === "absent" ? "no" : "ex") }, ST[a][0]) : "›"));
     });
   };
@@ -1662,7 +1660,7 @@ async function viewFollow(v) {
 }
 
 function followStudent(v, s) {
-  const memoEl = h("div", { class: "meta" }, s.memo ? "الحفظ الحالي: " + s.memo : "");
+  const memoEl = h("div", { class: "meta", style: "white-space:pre-line" }, s.memo ? "الحفظ الحالي: " + s.memo : "");
   const bar = h("div", { class: "row" }), formBox = h("div"), hist = h("div"), attBox = h("div", { class: "card" }), gateMsg = h("div", { class: "meta", style: "margin-bottom:10px" });
   v.append(attBox, h("div", { class: "card" }, h("b", {}, s.name),
     h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "")),
@@ -1718,7 +1716,7 @@ function followStudent(v, s) {
     lastRecs = null;
     hist.replaceChildren(empty("جارٍ التحميل…"));
     let recs;
-    try { recs = (await getDocs(fq(s.id, s))).docs.map(d => ({ id: d.id, ...d.data() })).sort(newer); await loadPaths(); lastRecs = recs; const mr = memoRange(recs, pathOf(s.world)); if (mr) memoEl.textContent = "الحفظ الحالي: " + mr; }
+    try { recs = (await getDocs(fq(s.id, s))).docs.map(d => ({ id: d.id, ...d.data() })).sort(newer); await loadPaths(); lastRecs = recs; const mr = memoRange(recs, pathOf(s.world)); const lh = recs.find(r => r.type === "hifz"); if (mr) memoEl.textContent = "الحفظ الحالي: " + mr + (lh ? "\nالعلامة: " + grTxt(lh.grade) : ""); }
     catch (e) { return hist.replaceChildren(empty("تعذر تحميل السجل.")); }
     hist.replaceChildren();
     if (!recs.length) return hist.append(empty("لا توجد متابعات بعد."));
