@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.30-66"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.30-67"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -213,6 +213,19 @@ addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.clos
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js">
+<link rel="manifest" href="manifest.json">
+<script>(function(){ /* تطبيق الويب: التسجيل وزر التثبيت */
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});
+var p=null, app=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+addEventListener("beforeinstallprompt",function(e){e.preventDefault();p=e});
+addEventListener("appinstalled",function(){document.querySelectorAll("[data-install]").forEach(function(b){b.hidden=true})});
+window.tbInstalled=app;
+window.tbInstall=function(){
+  if(p){p.prompt();p=null;return}
+  alert(/iphone|ipad/i.test(navigator.userAgent)?"من زر المشاركة في المتصفح اختر «إضافة إلى الشاشة الرئيسية».":"من قائمة المتصفح (⋮) اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». وإن كان مثبتًا فافتحه من أيقونته.");
+};
+addEventListener("DOMContentLoaded",function(){if(app)document.querySelectorAll("[data-install]").forEach(function(b){b.hidden=true})});
+})();</script>
 </head>
 <body class="app">
 <div id="boot"><span class="hg"><svg viewBox="0 0 100 100" width="1em" height="1em" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="45"/><circle class="arc" cx="50" cy="50" r="45"/><g class="gl"><path class="sand top" d="M37 31h26C61 40 52 44 50 49 48 44 39 40 37 31z"/><path class="sand bot" d="M34 75c2-10 10-14 16-16 6 2 14 6 16 16z"/><path class="drip" d="M50 49v24"/><path class="frame" d="M30 22h40M30 78h40M34 23c0 15 14 19 14 27S34 62 34 77M66 23c0 15-14 19-14 27s14 12 14 27"/></g></svg></span><div id="bootMsg">انتظر التحميل…</div></div>
@@ -997,6 +1010,7 @@ function viewSettings(v) {
     ...(mgr() ? [["mosque", "المعهد", setPage("setInst")], ["quran", "الحلقات", setPage("setHal")], ["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")], ["grid", "قوائم الأنشطة", setPage("lists")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])] : []),
     ...(u && u.providerData.some(p => p.providerId === "password") ? [["key", "تغيير كلمة المرور", setPage("setPass")]] : [])
   ]);
+  if (!window.tbInstalled) v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:12px", onclick: () => window.tbInstall() }, "تحميل التطبيق"));
   v.append(h("button", { class: "btn o", style: "width:100%", onclick: () => signOut(auth) }, "تسجيل الخروج"));
 }
 function viewSetGroup(v, w) {
