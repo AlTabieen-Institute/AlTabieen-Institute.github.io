@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.30-53"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.30-57"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -204,6 +204,7 @@ details[open]>:not(summary),#view>*{animation:rise .2s ease-out}
 #print{display:none}
 @page{size:A4 landscape;margin:8mm}
 @media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}body{background:#fff!important;padding:0!important}body>*:not(#print){display:none!important}#print{display:block!important}#print .rep{min-width:0;padding:0;font-size:10px}#print tr{break-inside:avoid}}
+details.acc{margin-bottom:10px}details.acc>summary{display:block;list-style:none;text-align:center;cursor:pointer;margin-bottom:8px}details.acc>summary::-webkit-details-marker{display:none}details.acc>summary::after{content:" ▼";font-size:.75em}details.acc[open]>summary::after{content:" ▲"}
 </style>
 <script>(function(){ /* تُبقي أثر الضغطة ظاهرًا حتى مع اللمسة السريعة */
 addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.closest("button,.btn,summary,select,a");if(!t||t.disabled)return;t.classList.add("tap");setTimeout(function(){t.classList.remove("tap")},180)},{passive:true});
@@ -352,7 +353,7 @@ function viewHome(v) {
 function viewServices(v) {
   if (worlds().length > 1) {
     const sw = h("div", { class: "row" });
-    [["halaqa", "الحلقات"], ["institute", "المعهد"]].filter(([k]) => worlds().includes(k)).forEach(([k, l]) => sw.append(h("button", { class: "btn s" + (world === k ? "" : " o"), onclick: () => { world = k; render(); } }, l)));
+    [["institute", "المعهد"], ["halaqa", "الحلقات"]].filter(([k]) => worlds().includes(k)).forEach(([k, l]) => sw.append(h("button", { class: "btn s" + (world === k ? "" : " o"), onclick: () => { world = k; render(); } }, l)));
     v.append(sw);
   }
   const g = h("div", { class: "grid" });
@@ -410,7 +411,7 @@ async function buildReport(x, A, B) {
   const F = fol.filter(r => mine(r) && r.dayKey >= key(A) && r.dayKey <= key(B)).sort((a, b) => a.dayKey - b.dayKey);
   const T = att.filter(r => mine(r) && r.date >= A && r.date <= B), S = ses.filter(r => r.date >= A && r.date <= B).sort((a, b) => a.date.localeCompare(b.date));
   const P = pathOf(inst ? "institute" : "halaqa"), came = r => r.status === "present" || r.status === "late";
-  const days = new Set(T.map(r => r.date)).size, TY = ["hifz", "rabt", "muraja"];
+  const days = new Set(T.map(r => r.date)).size, TY = ["hifz", "rabt", "muraja"], cameOn = d => T.filter(r => r.date === d && came(r)).length;
   const total = ty => F.filter(r => r.type === ty).reduce((n, r) => n + pagesOf(r, P), 0);
   const tal = S.reduce((n, r) => n + pagesOf(r.talqin, P), 0), talTxt = t => t ? aya(t.fromS, t.fromA) + " إلى " + aya(t.toS, t.toA) : "";
   const acts = S.flatMap(r => (r.acts || []).map(a => ({ ...a, date: r.date })));
@@ -436,9 +437,9 @@ async function buildReport(x, A, B) {
   return h("div", { class: "rep" },
     h("div", { class: "rh" }, h("img", { src: "logo-vector.svg", alt: "", height: 70 }), h("h3", {}, "تقرير " + (inst ? "المعهد " : "حلقة تحفيظ ") + (daily ? "يومي" : "دوري"))),
     info, block("التقرير الإجمالي", sum), block("التقرير التفصيلي", detail),
-    g.length ? block("التلقين والتجويد", table([["م", "اليوم", "عدد الحضور", "التلقين", "عدد الصفحات", "التجويد"]], g.map((r, i) => [i + 1, when(r), r.present, talTxt(r.talqin), r.talqin ? fx(pagesOf(r.talqin, P)) : "", r.tajweed])) ) : "",
-    c.length ? block("المنهج المصاحب", table([["م", "اليوم", "عدد الحضور", "المادة", "الدرس"]], c.map((r, i) => [i + 1, when(r), r.present, r.subject, r.lesson]))) : "",
-    acts.length ? block("اللقاء التربوي", table([["م", "اليوم", "عدد الحضور", "المجال", "نوع النشاط", "اسم النشاط", "مقدم النشاط"]], acts.map((a, i) => [i + 1, when(a), a.present, a.field, a.type, a.name, a.presenter]))) : "",
+    g.length ? block("التلقين والتجويد", table([["م", "اليوم", "عدد الحضور", "التلقين", "عدد الصفحات", "التجويد"]], g.map((r, i) => [i + 1, when(r), cameOn(r.date), talTxt(r.talqin), r.talqin ? fx(pagesOf(r.talqin, P)) : "", r.tajweed])) ) : "",
+    c.length ? block("المنهج المصاحب", table([["م", "اليوم", "عدد الحضور", "المادة", "الدرس"]], c.map((r, i) => [i + 1, when(r), cameOn(r.date), r.subject, r.lesson]))) : "",
+    acts.length ? block("اللقاء التربوي", table([["م", "اليوم", "عدد الحضور", "المجال", "نوع النشاط", "اسم النشاط", "مقدم النشاط"]], acts.map((a, i) => [i + 1, when(a), cameOn(a.date), a.field, a.type, a.name, a.presenter]))) : "",
     h("p", { class: "key" }, "مفتاح الدرجات: (0 لم يسمّع) - (1-2 إعادة) - (3-4 ضعيف، إعادة) - (5 ضعيف) - (6 وسط) - (7 جيد) - (8 جيد جداً) - (9-10 ممتاز)"));
 }
 async function viewReports(v) {
@@ -1437,6 +1438,14 @@ const canFollow = () => staff() || canReq();
 const rng = r => r.fromS === r.toS
   ? "سورة " + SUR[r.fromS - 1][0] + (r.fromA === r.toA ? " آية " + r.fromA : " من " + r.fromA + " إلى " + r.toA)
   : "من سورة " + SUR[r.fromS - 1][0] + " آية " + r.fromA + " إلى سورة " + SUR[r.toS - 1][0] + " آية " + r.toA;
+const full = (a, b) => "من سورة " + SUR[a[0] - 1][0] + " آية " + a[1] + " إلى سورة " + SUR[b[0] - 1][0] + " آية " + b[1];
+/* المحفوظ: من أول موضع إلى أبعد موضع نجح فيه بحسب المسار */
+const memoRange = (recs, p) => {
+  const ok = recs.filter(r => r.type === "hifz" && r.grade >= 5 && p.pos(r.fromS, r.fromA) >= 0 && p.pos(r.toS, r.toA) >= 0);
+  if (!ok.length) return "";
+  const lo = ok.reduce((m, r) => p.pos(r.fromS, r.fromA) < p.pos(m.fromS, m.fromA) ? r : m), hi = farthest(ok, p);
+  return full([lo.fromS, lo.fromA], [hi.toS, hi.toA]);
+};
 const grTxt = g => GR[g] + " (" + g + " من 10)";
 const RC = "color:#8A6416;font-weight:500";   // لون المقطع المقروء (ذهبي داكن مميز)
 const ms = x => x.createdAt && x.createdAt.toMillis ? x.createdAt.toMillis() : 0;
@@ -1456,9 +1465,11 @@ function fq(sid, st) {
 // «الحفظ الحالي» = نهاية آخر سجل «حفظ» (إن وُجد)
 async function syncMemo(st) {
   try {
-    const x = (await getDocs(fq(st.id, st))).docs.map(d => d.data()).filter(r => r.type === "hifz").sort(newer)[0];
-    if (!x) return;
-    st.memo = "سورة " + SUR[x.toS - 1][0] + "، آية " + x.toA;
+    const recs = (await getDocs(fq(st.id, st))).docs.map(d => d.data());
+    await loadPaths();
+    const text = memoRange(recs, pathOf(st.world));
+    if (!text) return;
+    st.memo = text;
     await updateDoc(doc(db, "students", st.id), { memo: st.memo, updatedAt: serverTimestamp() });
   } catch (e) {}
 }
@@ -1493,6 +1504,9 @@ const DEF_LISTS = { subjects: ["التفسير", "العقيدة", "الفقه",
 const loadLists = async () => { const d = await getDoc(doc(db, "config", "lists")); return { ...DEF_LISTS, ...(d.exists() ? d.data() : {}) }; };
 const opts = (l, first) => [h("option", { value: "" }, first), ...l.map(x => h("option", { value: x }, x))];
 const keep = (sel, val) => { if (val && ![...sel.options].some(o => o.value === val)) sel.append(h("option", { value: val }, val)); sel.value = val || ""; };
+/* قسم مغلق يُفتح بالضغط على عنوانه؛ ✓ تعني أنه مُعبّأ */
+const has0 = x => !!x;
+const acc = (title, done, ...kids) => h("details", { class: "acc" }, h("summary", { class: "btn" }, title + (done ? " ✓" : "")), h("div", { class: "card" }, ...kids));
 async function viewSession(v, kind) {
   if (!clk.ok) return v.append(empty("تعذر تحديد الوقت."));
   const wait = empty("جارٍ التحميل…"); v.append(wait);
@@ -1524,6 +1538,7 @@ async function viewSession(v, kind) {
       b.disabled = true;
       try { await setDoc(ref, data); S = data; toast("تم الحفظ"); draw(); } catch (e) { toast("تعذر الحفظ."); b.disabled = false; }
     };
+    const presCard = () => h("div", { class: "card" }, h("b", {}, "عدد الحضور: " + count), h("div", { class: "meta" }, count ? "من المواظبة (حاضر ومتأخر)." : "لم تُسجَّل مواظبة هذا اليوم بعد."));
     const draw = () => {
       if (kind === "g") {
         const t = S.talqin || {};
@@ -1534,33 +1549,33 @@ async function viewSession(v, kind) {
           return { ss, aa };
         };
         const f = pair(t.fromS, t.fromA), to = pair(t.toS, t.toA);
-        const pres = num(S.present ?? count), taj = txt(S.tajweed), sub = h("select", {}, ...opts(lists.subjects, "— المادة —")), les = txt(S.lesson);
+        const taj = txt(S.tajweed), sub = h("select", {}, ...opts(lists.subjects, "— المادة —")), les = txt(S.lesson);
         keep(sub, S.subject);
         const b = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "حفظ الإنجاز");
         b.onclick = () => {
           const has = f.ss.value || to.ss.value;
           if (has && (!f.ss.value || !to.ss.value)) return toast("أكمل التلقين: من وإلى.");
           if (has && (+to.ss.value - +f.ss.value || +to.aa.value - +f.aa.value) < 0 && +to.ss.value === +f.ss.value) return toast("آية «إلى» قبل آية «من».");
-          save({ present: +pres.value || 0, talqin: has ? { fromS: +f.ss.value, fromA: +f.aa.value, toS: +to.ss.value, toA: +to.aa.value } : null, tajweed: taj.value.trim(), subject: sub.value, lesson: les.value.trim() }, b);
+          save({ present: count, talqin: has ? { fromS: +f.ss.value, fromA: +f.aa.value, toS: +to.ss.value, toA: +to.aa.value } : null, tajweed: taj.value.trim(), subject: sub.value, lesson: les.value.trim() }, b);
         };
-        box.replaceChildren(h("div", { class: "card" }, h("label", {}, "عدد الحضور", pres)),
-          h("div", { class: "card" }, h("b", {}, "التلقين"), h("label", {}, "من سورة", f.ss), h("label", {}, "آية", f.aa), h("label", {}, "إلى سورة", to.ss), h("label", {}, "آية", to.aa)),
-          h("div", { class: "card" }, h("label", {}, "درس التجويد", taj)),
-          h("div", { class: "card" }, h("b", {}, "المنهج المصاحب"), h("label", {}, "المادة", sub), h("label", {}, "الدرس", les)), b);
+        box.replaceChildren(presCard(),
+          acc("التلقين", has0(S.talqin), h("label", {}, "من سورة", f.ss), h("label", {}, "آية", f.aa), h("label", {}, "إلى سورة", to.ss), h("label", {}, "آية", to.aa)),
+          acc("درس التجويد", has0(S.tajweed), h("label", {}, "عنوان الدرس", taj)),
+          acc("المنهج المصاحب", has0(S.subject || S.lesson), h("label", {}, "المادة", sub), h("label", {}, "الدرس", les)), b);
       } else {
         const acts = S.acts || [];
         const fld = h("select", {}, ...opts(Object.keys(lists.fields), "— المجال —")), type = h("select", {}, ...opts([], "— نوع النشاط —"));
         fld.onchange = () => type.replaceChildren(...opts(lists.fields[fld.value] || [], "— نوع النشاط —"));
-        const nm = txt(""), pr = txt(""), pres = num(count);
+        const nm = txt(""), pr = txt("");
         const b = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "إضافة اللقاء");
         b.onclick = () => {
           if (!fld.value || !type.value || !nm.value.trim()) return toast("اختر المجال والنوع واكتب اسم النشاط.");
-          save({ acts: [...acts, { field: fld.value, type: type.value, name: nm.value.trim(), presenter: pr.value.trim(), present: +pres.value || 0 }] }, b);
+          save({ acts: [...acts, { field: fld.value, type: type.value, name: nm.value.trim(), presenter: pr.value.trim(), present: count }] }, b);
         };
-        box.replaceChildren(...acts.map((a, i) => h("div", { class: "card" }, h("b", {}, a.name), h("div", { class: "meta" }, a.field + " · " + a.type),
-          h("div", { class: "meta" }, "مقدم النشاط: " + (a.presenter || "-") + " · عدد الحضور: " + a.present),
+        box.replaceChildren(presCard(), ...acts.map((a, i) => h("div", { class: "card" }, h("b", {}, a.name), h("div", { class: "meta" }, a.field + " · " + a.type),
+          h("div", { class: "meta" }, "مقدم النشاط: " + (a.presenter || "-") + " · عدد الحضور: " + count),
           h("button", { class: "btn s o", onclick: e => { if (confirm("حذف هذا اللقاء؟")) save({ acts: acts.filter((_, k) => k !== i) }, e.target); } }, "حذف"))),
-          h("div", { class: "card" }, h("b", {}, "لقاء جديد"), h("label", {}, "المجال", fld), h("label", {}, "نوع النشاط", type), h("label", {}, "اسم النشاط", nm), h("label", {}, "مقدم النشاط", pr), h("label", {}, "عدد الحضور", pres), b));
+          acc("لقاء جديد", false, h("label", {}, "المجال", fld), h("label", {}, "نوع النشاط", type), h("label", {}, "اسم النشاط", nm), h("label", {}, "مقدم النشاط", pr), b));
       }
     };
     draw();
@@ -1595,6 +1610,15 @@ function viewLists(v) {
 }
 const folCache = {}; /* في الذاكرة فقط: تظهر الأسماء فورًا عند الرجوع للقائمة */
 async function viewFollow(v) {
+  /* العنوان يبيّن القسم: الحلقات، أو اسم المركز للمعهد */
+  const title = n => { if (sub === "follow") $("title").textContent = "المتابعة (" + n + ")"; };
+  const inst = arg && arg.st ? arg.st.world === "institute" : world === "institute";
+  if (!inst) title("الحلقات");
+  else {
+    title((topDocs["config/general"] || {}).centerName || DEF_CENTER);
+    const asked = world;
+    fetchTop("config", "general").then(c => { if (world === asked) title(c.centerName || DEF_CENTER); }).catch(() => {});
+  }
   clockBar(v);
   v.append(h("div", { class: "sum" }, clk.ok ? hijri() : "—"));
   if (arg && arg.st) return followStudent(v, arg.st);
@@ -1622,7 +1646,7 @@ async function viewFollow(v) {
       list.append(h("button", { class: "card between", style, onclick: () => go("services", "follow", { st: s }) },
         h("div", {}, h("b", {}, s.name),
           h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "")),
-          f ? h("div", { class: "meta" }, f.map(x => FT[x.type] + ": " + grTxt(x.grade)).join(" · ")) : ""),
+          ...(f ? f.map(x => h("div", { class: "meta", style: "margin-top:6px" }, h("div", { style: RC }, FT[x.type] + ": " + full([x.fromS, x.fromA], [x.toS, x.toA])), h("div", {}, grTxt(x.grade)))) : [])),
         f ? h("b", { style: "color:var(--g);font-size:1.3rem" }, "✓") : gray ? h("span", { class: "pill " + (a === "absent" ? "no" : "ex") }, ST[a][0]) : "›"));
     });
   };
@@ -1638,10 +1662,11 @@ async function viewFollow(v) {
 }
 
 function followStudent(v, s) {
+  const memoEl = h("div", { class: "meta" }, s.memo ? "الحفظ الحالي: " + s.memo : "");
   const bar = h("div", { class: "row" }), formBox = h("div"), hist = h("div"), attBox = h("div", { class: "card" }), gateMsg = h("div", { class: "meta", style: "margin-bottom:10px" });
   v.append(attBox, h("div", { class: "card" }, h("b", {}, s.name),
     h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "")),
-    s.memo ? h("div", { class: "meta" }, "الحفظ الحالي: " + s.memo) : "",
+    memoEl,
     h("div", { class: "row" }, h("button", { class: "btn s o", onclick: () => go("services", "follow") }, "‹ القائمة"))), bar, gateMsg, formBox, hist);
 
   // الزر المفتوح يمتلئ بلونه، والبقية مفرغة بإطار لونها
@@ -1693,7 +1718,7 @@ function followStudent(v, s) {
     lastRecs = null;
     hist.replaceChildren(empty("جارٍ التحميل…"));
     let recs;
-    try { recs = (await getDocs(fq(s.id, s))).docs.map(d => ({ id: d.id, ...d.data() })).sort(newer); await loadPaths(); lastRecs = recs; }
+    try { recs = (await getDocs(fq(s.id, s))).docs.map(d => ({ id: d.id, ...d.data() })).sort(newer); await loadPaths(); lastRecs = recs; const mr = memoRange(recs, pathOf(s.world)); if (mr) memoEl.textContent = "الحفظ الحالي: " + mr; }
     catch (e) { return hist.replaceChildren(empty("تعذر تحميل السجل.")); }
     hist.replaceChildren();
     if (!recs.length) return hist.append(empty("لا توجد متابعات بعد."));
@@ -2105,7 +2130,7 @@ onAuthStateChanged(auth, async u => {
     const d = s.exists() ? s.data() : null;
     if (!d || !ROLES[d.role]) { location.replace("login.html"); return; }
     me = { uid: u.uid, name: d.name || "", role: d.role, sites: d.scope || [], reports: !!d.canReports, accts: d.canStudentAccounts === true };
-    world = worlds()[0] || "halaqa";
+    world = worlds().includes("institute") ? "institute" : worlds()[0] || "halaqa"; /* المعهد هو الافتراضي */
     await tick;
     $("app").hidden = false; $("boot").remove(); render();
     localStorage.setItem("tb_in", "1"); /* الرابط الرئيسي يفتح التطبيق مباشرة */
