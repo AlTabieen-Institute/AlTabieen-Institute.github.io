@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.30-64"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.30-65"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -463,14 +463,14 @@ async function repView(v, kind) {
   const all = kind === "att" && !own;
   const fill = () => {
     const l = studs.filter(s => s.name.includes(q.value.trim()));
-    sel.replaceChildren(...(all && !q.value.trim() ? [h("option", { value: "*" }, "كل الطلاب")] : []), ...l.map(s => h("option", { value: s.id }, s.name)));
+    sel.replaceChildren(...(all && !q.value.trim() ? [h("option", { value: "*" }, "كل الطلاب")] : !all && !own ? [h("option", { value: "" }, "— اختر الطالب —")] : []), ...l.map(s => h("option", { value: s.id }, s.name)));
   };
   fill();
   let turn = 0;
   const show = async () => {
     const my = ++turn, A = from.value, B = to.value;
     if (!A || !B || A > B) return out.replaceChildren(empty("اختر تاريخًا صحيحًا."));
-    if (!sel.value) return out.replaceChildren(empty("لا يوجد طالب بهذا الاسم."));
+    if (!sel.value) return out.replaceChildren(empty(sel.options.length > 1 ? "اختر اسم الطالب لعرض التقرير." : "لا يوجد طالب بهذا الاسم."));
     out.replaceChildren(empty("جارٍ التحميل…"));
     const s = studs.find(x => x.id === sel.value), key = d => +d.replace(/-/g, "");
     try {
@@ -525,18 +525,18 @@ function curveChart(fol, P) {
 /* مجموع أيام كل الطلاب، مع تفصيل لكل طالب */
 function attAll(att, studs) {
   const K = ["present", "late", "absent", "excused"], cnt = l => K.map(k => l.filter(r => r.status === k).length);
-  const rows = studs.map(s => { const n = cnt(att.filter(r => r.studentId === s.id)); return [s.name, ...n, n.reduce((a, b) => a + b, 0)]; });
+  const rows = studs.map(s => { const n = cnt(att.filter(r => r.studentId === s.id)); return [s.name, ...n]; });
   const sum = cnt(att);
-  rows.push(["المجموع", ...sum, att.length]);
+  rows.push(["المجموع", ...sum]);
   return h("div", {}, h("div", { class: "card" }, h("b", {}, "مجموع أيام كل الطلاب: " + att.length),
       h("div", { class: "meta" }, "عدد الطلاب: " + studs.length + " · أيام الدوام المسجلة: " + new Set(att.map(r => r.date)).size + " · القسم: " + (world === "institute" ? "المعهد" : "الحلقات"))),
-    h("div", { class: "log" }, table([["الطالب", "حاضر", "متأخر", "غائب", "متعذر", "المجموع"]], rows)));
+    h("div", { class: "log" }, table([["الطالب", "عدد أيام الحضور", "عدد أيام التأخر", "عدد أيام الغياب", "عدد أيام التعذر"]], rows)));
 }
 function attChart(att) {
   const K = [["present", "حاضر", "#4E7A2A"], ["late", "متأخر", "#D49C17"], ["absent", "غائب", "#C2492B"], ["excused", "متعذر", "#1F8FC4"]];
   const n = K.map(([k]) => att.filter(r => r.status === k).length), max = Math.max(1, ...n);
   return h("div", { class: "card" }, h("b", {}, "عدد الأيام"), h("div", { style: "display:flex;gap:10px;align-items:flex-end;height:220px;margin-top:10px" },
-    ...K.map(([, l, c], i) => h("div", { style: "flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%" }, h("b", {}, n[i]), h("div", { style: "width:100%;border-radius:8px 8px 0 0;background:" + c + ";height:" + (n[i] * 80 / max) + "%" }), h("div", {}, l)))));
+    ...K.map(([, l, c], i) => h("div", { style: "flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%" }, h("b", {}, n[i]), h("div", { style: "font-size:.8rem;color:" + c + ";font-weight:700" }, (att.length ? Math.round(n[i] * 100 / att.length) : 0) + "%"), h("div", { style: "width:100%;border-radius:8px 8px 0 0;background:" + c + ";height:" + (n[i] * 70 / max) + "%" }), h("div", {}, l)))));
 }
 async function viewRepPdf(v) {
   if (!(mgr() || me.reports)) return v.append(empty("لا تملك صلاحية التقارير."));
