@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.30-58"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.30-59"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -1772,15 +1772,18 @@ function followStudent(v, s) {
     f.aa.onchange = () => { sync(); lock(); };
     t.ss.onchange = () => { touched = true; t.fill(1); lock(); };
     t.aa.onchange = () => { touched = true; };
-    const gs = h("select", {}, h("option", { value: "" }, "— اختر العلامة —"), ...GR.map((l, i) => h("option", { value: i }, grTxt(i))));
-    gs.value = rec ? String(rec.grade) : "";
+    /* أزرار صغيرة بدل القائمة التي تملأ الشاشة؛ gs.value تبقى كما كانت */
+    const gs = h("div", { style: "display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:6px" });
+    const pickGrade = g => { gs.value = String(g); [...gs.children].forEach((x, i) => { x.style.background = String(i) === gs.value ? "var(--g)" : "#fff"; x.style.color = String(i) === gs.value ? "#fff" : "var(--g)"; }); };
+    gs.append(...GR.map((l, i) => h("button", { type: "button", style: "font:inherit;font-size:.72rem;line-height:1.3;padding:6px 2px;border:1.5px solid var(--g);border-radius:10px;cursor:pointer", onclick: () => pickGrade(i) }, grTxt(i))));
+    pickGrade(rec ? rec.grade : "");
     const note = h("textarea", { rows: 2, maxlength: 300 }); note.value = E.note || "";
     const sv = h("button", { class: "btn", style: "width:100%;margin-top:18px" }, "حفظ");
     formBox.replaceChildren(h("div", { class: "card", style: "border-top:4px solid var(--g)" }, h("b", {}, FT[ty] + (rec ? " — تعديل" : "")),
       E.again ? h("div", { class: "sum", style: "color:var(--err);font-weight:700" }, "إعادة: " + rng(last) + "، العلامة السابقة: " + grTxt(last.grade)) : "",
       h("label", {}, "من", h("div", { class: "row" }, f.ss, f.aa)),
       h("label", {}, "إلى", h("div", { class: "row" }, t.ss, t.aa)),
-      h("label", {}, "العلامة", gs),
+      h("div", { style: "margin-top:10px" }, h("b", {}, "العلامة"), gs),
       h("label", {}, "ملاحظة (اختياري)", note),
       sv, h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: closeForm }, "إلغاء")));
     const fromY = scrollY;
