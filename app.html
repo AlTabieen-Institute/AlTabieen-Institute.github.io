@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.30-61"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.30-64"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -246,7 +246,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", center: "اسم المركز", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المركز", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -335,7 +335,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = tab === "home" && !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, setCc: viewSetCc, lists: viewLists, center: viewCenter, backup: viewBackup, reports: viewReports, repPdf: viewRepPdf, repLog: viewRepLog, repCurve: viewRepCurve, repAtt: viewRepAtt, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
+  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, setCc: viewSetCc, lists: viewLists, instName: viewInstName, center: viewCenter, backup: viewBackup, reports: viewReports, repPdf: viewRepPdf, repLog: viewRepLog, repCurve: viewRepCurve, repAtt: viewRepAtt, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => history.back();
@@ -416,9 +416,9 @@ async function buildReport(x, A, B) {
   const total = ty => F.filter(r => r.type === ty).reduce((n, r) => n + pagesOf(r, P), 0);
   const tal = S.reduce((n, r) => n + pagesOf(r.talqin, P), 0), talTxt = t => t ? aya(t.fromS, t.fromA) + " إلى " + aya(t.toS, t.toA) : "";
   const acts = S.flatMap(r => (r.acts || []).map(a => ({ ...a, date: r.date })));
-  const head = [["اسم المركز", (gen.data() || {}).centerName || DEF_CENTER, inst ? "القسم" : "اسم الحلقة", inst ? "المعهد" : x.name], ["اسم المعلم", x.teacherName || "-", "المكان", inst ? "معهد التابعين" : x.mosqueName || "-"],
+  const head = [["اسم المركز", (gen.data() || {}).centerName || DEF_CENTER, inst ? "القسم" : "اسم الحلقة", inst ? "المعهد" : x.name], inst ? ((gen.data() || {}).instName ? ["مشرف المعهد", gen.data().instName, "المكان", "معهد التابعين"] : ["المكان", "معهد التابعين"]) : ["اسم المعلم", x.teacherName || "-", "المكان", x.mosqueName || "-"],
     daily ? ["اليوم", dayName(A), "التاريخ", hDate(A) + " الموافق " + gDate(A) + " م"] : ["هجري", "من " + hDate(A) + " إلى " + hDate(B), "ميلادي", "من " + gDate(A) + " إلى " + gDate(B) + " م"]];
-  const info = h("table", { class: "info" }, h("tbody", {}, ...head.map(r => h("tr", {}, h("th", {}, r[0]), h("td", {}, r[1]), h("th", {}, r[2]), h("td", {}, r[3])))));
+  const info = h("table", { class: "info" }, h("tbody", {}, ...head.map(r => r.length === 2 ? h("tr", {}, h("th", {}, r[0]), h("td", { colspan: 3 }, r[1])) : h("tr", {}, h("th", {}, r[0]), h("td", {}, r[1]), h("th", {}, r[2]), h("td", {}, r[3])))));
   let sum, detail;
   if (daily) {
     sum = table([["طلاب الحلقة", "عدد الحضور", "صفحات الحفظ", "صفحات الربط والتثبيت", "صفحات المراجعة"]], [[list.length, T.filter(came).length, fx(total("hifz")), fx(total("rabt")), fx(total("muraja"))]]);
@@ -440,8 +440,7 @@ async function buildReport(x, A, B) {
     info, block("التقرير الإجمالي", sum), block("التقرير التفصيلي", detail),
     g.length ? block("التلقين والتجويد", table([["م", "اليوم", "عدد الحضور", "التلقين", "عدد الصفحات", "التجويد"]], g.map((r, i) => [i + 1, when(r), cameOn(r.date), talTxt(r.talqin), r.talqin ? fx(pagesOf(r.talqin, P)) : "", r.tajweed])) ) : "",
     c.length ? block("المنهج المصاحب", table([["م", "اليوم", "عدد الحضور", "المادة", "الدرس"]], c.map((r, i) => [i + 1, when(r), cameOn(r.date), r.subject, r.lesson]))) : "",
-    acts.length ? block("اللقاء التربوي", table([["م", "اليوم", "عدد الحضور", "المجال", "نوع النشاط", "اسم النشاط", "مقدم النشاط"]], acts.map((a, i) => [i + 1, when(a), cameOn(a.date), a.field, a.type, a.name, a.presenter]))) : "",
-    h("p", { class: "key" }, "مفتاح الدرجات: (0 لم يسمّع) - (1 - 2 إعادة) - (3 - 4 ضعيف إعادة) - (5 مقبول) - (6 وسط) - (7 جيّد) - (8 جيّد جدّا) - (9 - 10 ممتاز)"));
+    acts.length ? block("اللقاء التربوي", table([["م", "اليوم", "عدد الحضور", "المجال", "نوع النشاط", "اسم النشاط", "مقدم النشاط"]], acts.map((a, i) => [i + 1, when(a), cameOn(a.date), a.field, a.type, a.name, a.presenter]))) : "");
 }
 /* ---------- قائمة التقارير، وسجل الطالب، والمنحنى، والمواظبة ---------- */
 function viewReports(v) {
@@ -484,7 +483,7 @@ async function repView(v, kind) {
       const att = ar.flatMap(r => r.docs.map(d => d.data())).filter(r => r.date >= A && r.date <= B && ids.has(r.studentId));
       const fol = fr ? fr.docs.map(d => d.data()).filter(r => r.dayKey >= key(A) && r.dayKey <= key(B)) : [];
       const P = pathOf(s && s.world === "institute" ? "institute" : "halaqa");
-      out.replaceChildren(...(kind === "log" ? logCards(att, fol, P) : kind === "curve" ? [curveChart(fol, P)] : [attChart(att)]));
+      out.replaceChildren(...(kind === "log" ? logCards(att, fol, P) : kind === "curve" ? [curveChart(fol, P)] : s ? [attChart(att)] : [attChart(att), attAll(att, studs)]));
     } catch (e) { console.warn(e); if (my === turn) out.replaceChildren(empty("تعذر التحميل. تأكد من نشر القواعد الأخيرة.")); }
   };
   q.oninput = () => { fill(); show(); }; sel.onchange = from.onchange = to.onchange = show;
@@ -506,20 +505,32 @@ function logCards(att, fol, P) {
 function curveChart(fol, P) {
   const days = [...new Set(fol.map(r => r.dayKey))].sort();
   if (!days.length) return empty("لا توجد سجلات في هذه الفترة.");
-  const rows = days.map(d => { const v = ["hifz", "rabt", "muraja"].map(t => fol.filter(r => r.dayKey === d && r.type === t).reduce((n, r) => n + pagesOf(r, P), 0)); return [...v, (v[0] + v[1] + v[2]) / 3]; });
-  const max = Math.max(1, Math.ceil(Math.max(...rows.flat()))), W = 340, X = i => 34 + (days.length === 1 ? (W - 46) / 2 : i * (W - 46) / (days.length - 1)), Y = n => 200 - n * 185 / max;
-  const S = [["حفظ", "#4E7A2A"], ["ربط وتثبيت", "#1F8FC4"], ["مراجعة", "#D49C17"], ["المتوسط", "#C2492B"]];
-  let svg = "";
-  for (let i = 0; i <= 4; i++) { const n = max * i / 4; svg += '<line x1="34" x2="' + (W - 8) + '" y1="' + Y(n) + '" y2="' + Y(n) + '" stroke="#ddd"/><text x="28" y="' + (Y(n) + 3) + '" font-size="9" text-anchor="end">' + fx(n) + "</text>"; }
-  S.forEach(([, col], k) => {
-    svg += '<polyline fill="none" stroke="' + col + '" stroke-width="2" points="' + rows.map((r, i) => X(i) + "," + Y(r[k])).join(" ") + '"/>';
-    rows.forEach((r, i) => svg += '<circle cx="' + X(i) + '" cy="' + Y(r[k]) + '" r="3" fill="#fff" stroke="' + col + '" stroke-width="2"/>');
-  });
-  const step = Math.ceil(days.length / 6);
-  days.forEach((d, i) => { if (i % step === 0) svg += '<text x="' + X(i) + '" y="218" font-size="8" text-anchor="middle">' + isoOf(d).slice(5) + "</text>"; });
-  const box = h("div", { style: "direction:ltr" });
-  box.innerHTML = '<svg viewBox="0 0 ' + W + ' 225" width="100%" role="img">' + svg + "</svg>";
-  return h("div", { class: "card" }, h("b", {}, "عدد الصفحات"), h("div", { class: "row" }, ...S.map(([l, c]) => h("span", { style: "color:" + c + ";font-weight:700" }, "● " + l))), box);
+  const T = [["hifz", "حفظ", "#3C8C40", "#E6F1E3", "#B9D8B4", "#2E7D32"], ["rabt", "ربط وتثبيت", "#2A86C9", "#E8EFF4", "#B5D2EA", "#1F7BC4"], ["muraja", "مراجعة", "#D49C17", "#FBF0D9", "#F6DC9C", "#C68A0A"]];
+  const rows = days.map(d => T.map(([t]) => fol.filter(r => r.dayKey === d && r.type === t).reduce((n, r) => n + pagesOf(r, P), 0)));
+  const max = Math.max(1, Math.ceil(Math.max(...rows.flat())));
+  const total = i => rows.reduce((n, r) => n + r[i], 0);
+  const cards = h("div", { style: "display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0" }, ...T.map(([, l, , bg, br, ink], i) =>
+    h("div", { style: "background:" + bg + ";border:2px solid " + br + ";border-radius:14px;padding:8px" },
+      h("div", { style: "color:" + ink + ";font-size:.85rem" }, l), h("b", { style: "color:#222" }, fx(total(i)) + (total(i) ? " صفحة" : "")))));
+  const bar = (k, n) => h("div", { style: "display:flex;align-items:center;gap:8px;margin-top:8px" },
+    h("span", { style: "flex:0 0 76px;font-size:.85rem" }, T[k][1]),
+    h("div", { style: "flex:1;height:12px;border-radius:8px;background:#E9E9E4;overflow:hidden" }, h("div", { style: "height:100%;border-radius:8px;width:" + (n * 100 / max) + "%;background:" + T[k][2] })),
+    h("b", { style: "flex:0 0 38px;text-align:left;font-size:.85rem" }, fx(n)));
+  return h("div", { class: "card" }, h("b", { style: "font-size:1.15rem;color:var(--g)" }, "عدد الصفحات"), cards,
+    ...days.map((d, i) => h("div", { style: "padding:12px 0" + (i ? ";border-top:1px solid #E3DCC4" : "") },
+      h("div", { style: "display:flex;justify-content:space-between;align-items:center" }, h("b", { style: "font-size:1.05rem" }, h("bdi", { dir: "ltr" }, isoOf(d).slice(5))),
+        h("span", { style: "background:#F0D3CE;color:#A93226;border-radius:14px;padding:3px 10px;font-size:.8rem" }, "المتوسط: " + fx((rows[i][0] + rows[i][1] + rows[i][2]) / 3))),
+      ...rows[i].map((n, k) => bar(k, n)))));
+}
+/* مجموع أيام كل الطلاب، مع تفصيل لكل طالب */
+function attAll(att, studs) {
+  const K = ["present", "late", "absent", "excused"], cnt = l => K.map(k => l.filter(r => r.status === k).length);
+  const rows = studs.map(s => { const n = cnt(att.filter(r => r.studentId === s.id)); return [s.name, ...n, n.reduce((a, b) => a + b, 0)]; });
+  const sum = cnt(att);
+  rows.push(["المجموع", ...sum, att.length]);
+  return h("div", {}, h("div", { class: "card" }, h("b", {}, "مجموع أيام كل الطلاب: " + att.length),
+      h("div", { class: "meta" }, "عدد الطلاب: " + studs.length + " · أيام الدوام المسجلة: " + new Set(att.map(r => r.date)).size + " · القسم: " + (world === "institute" ? "المعهد" : "الحلقات"))),
+    h("div", { class: "log" }, table([["الطالب", "حاضر", "متأخر", "غائب", "متعذر", "المجموع"]], rows)));
 }
 function attChart(att) {
   const K = [["present", "حاضر", "#4E7A2A"], ["late", "متأخر", "#D49C17"], ["absent", "غائب", "#C2492B"], ["excused", "متعذر", "#1F8FC4"]];
@@ -986,7 +997,7 @@ function viewSetGroup(v, w) {
   if (!mgr()) return;
   const open = sub => () => { world = w; go("settings", sub); };
   grid(v, [["users", "المشرفون والحسابات", () => toAdmin("?site=" + w)], ...(w === "halaqa" ? [["mosque", "المساجد والحلقات", open("manage")]] : []),
-    ["key", "حسابات الطلاب", open("accounts")], ["quran", "مسار الحفظ", open("path")], ["star", "معيار المتميزين", open("rank")]]);
+    ["key", "حسابات الطلاب", open("accounts")], ["quran", "مسار الحفظ", open("path")], ["star", "معيار المتميزين", open("rank")], ...(w === "institute" ? [["users", "اسم مشرف المعهد", open("instName")]] : [])]);
 }
 const viewSetInst = v => viewSetGroup(v, "institute"), viewSetHal = v => viewSetGroup(v, "halaqa");
 function viewSetGen(v) {
@@ -1676,6 +1687,17 @@ function viewCenter(v) {
     sv.disabled = false;
   };
   v.append(h("div", { class: "card" }, h("label", {}, "اسم المركز في رأس التقارير", cn), sv));
+}
+function viewInstName(v) {
+  if (!mgr()) return;
+  const nm = h("input", { maxlength: 60 }), sv = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "حفظ");
+  fetchTop("config", "general").then(c => nm.value = c.instName || "").catch(() => toast("تعذر التحميل."));
+  sv.onclick = async () => {
+    sv.disabled = true;
+    try { await setDoc(doc(db, "config", "general"), { instName: nm.value.trim() }, { merge: true }); delete topDocs["config/general"]; toast("تم الحفظ"); } catch (e) { toast("تعذر الحفظ."); }
+    sv.disabled = false;
+  };
+  v.append(h("div", { class: "card" }, h("label", {}, "اسم مشرف المعهد (يظهر في تقارير المعهد)", nm), sv));
 }
 function viewLists(v) {
   if (!mgr()) return;
