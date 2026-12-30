@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.30-68"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-70"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -357,7 +357,65 @@ $("back").onclick = () => history.back();
 document.querySelectorAll("#nav button").forEach(b => b.onclick = () => go(b.dataset.t));
 
 /* ---------- الرئيسية / الخدمات / التنبيهات / الإعدادات ---------- */
+/* ---------- رئيسية الطالب: المتميزون (أسماء فقط) وآخر الإنجازات ---------- */
+const AVATAR = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="#40555f"><circle cx="12" cy="9" r="4.5"/><path d="M3 22c0-5 4-7 9-7s9 2 9 7z"/></svg>';
+const face = (size, ring) => { const d = h("div", { style: "width:" + size + "px;height:" + size + "px;border-radius:50%;background:#fff;border:3px solid " + ring + ";overflow:hidden;margin:0 auto" }); d.innerHTML = AVATAR; return d; };
+async function studentHome(v) {
+  const wait = empty("جارٍ التحميل…"); v.append(wait);
+  let s, recs = [];
+  try {
+    const [studs] = await Promise.all([loadStudents(), loadPaths()]);
+    s = studs[0];
+    if (s) recs = (await getDocs(fq(s.id, s))).docs.map(d => d.data()).sort(newer);
+  } catch (e) { wait.textContent = "تعذر التحميل."; return; }
+  if (!wait.isConnected) return;
+  wait.remove();
+  if (!s) return v.append(empty("حسابك غير مرتبط باسم طالب بعد. راجع المعهد."));
+  v.append(h("div", { class: "hero" }, h("h2", {}, "مرحبًا " + s.name.split(" ")[0] + "!"), h("div", { class: "kicker" }, "يسّر الله لك حفظ كتابه.")));
+  const t = today(), tk = dayKey(), y = new Date(t + "T00:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
+  let tab = "d0", turn = 0;
+  const day = h("input", { type: "date", value: t }), month = h("input", { type: "month", value: t.slice(0, 7) });
+  const custom = h("div", { class: "card" }, h("label", {}, "يوم محدد", day), h("label", {}, "أو شهر محدد", month));
+  const tabs = h("div", { style: "display:flex;gap:6px;overflow-x:auto;padding:4px 0" }), box = h("div");
+  const T = [["d0", "اليوم"], ["d1", "الأمس"], ["w", "هذا الأسبوع"], ["m", "هذا الشهر"], ["y", "السنة"], ["c", "تاريخ محدد"]];
+  let mode = "d";
+  const pick = () => {
+    const iso = d => +d.replace(/-/g, "");
+    if (tab === "d0") return ["d", tk];
+    if (tab === "d1") return ["d", iso(y.toISOString().slice(0, 10))];
+    if (tab === "w") return ["w", periodKeys(tk).week];
+    if (tab === "m") return ["m", Math.floor(tk / 100)];
+    if (tab === "y") return ["y", Math.floor(tk / 10000)];
+    return mode === "d" ? ["d", iso(day.value)] : ["m", iso(month.value)];
+  };
+  const draw = async () => {
+    const my = ++turn;
+    tabs.replaceChildren(...T.map(([k, l]) => h("button", { class: "btn s" + (tab === k ? "" : " o"), style: "flex:0 0 auto", onclick: () => { tab = k; draw(); } }, l)));
+    custom.hidden = tab !== "c";
+    box.replaceChildren(empty("جارٍ التحميل…"));
+    let data;
+    try { data = (await getDoc(doc(db, "tops", scopeOf(s)))).data() || {}; } catch (e) { if (my === turn) box.replaceChildren(empty("تعذر التحميل.")); return; }
+    if (my !== turn) return;
+    const [kind, key] = pick(), list = (((data.rank || {})[kind] || {})[key] || []).map(x => x.split("|")), ids = list.map(x => x[0]), names = data.rn || {};
+    const score = i => list[i] && list[i][1] !== undefined ? list[i][1] + " من 100" : "";
+    const mine = recs.filter(r => kind === "d" ? r.dayKey === key : kind === "w" ? periodKeys(r.dayKey).week === key : Math.floor(r.dayKey / (kind === "m" ? 100 : 10000)) === key);
+    const avg = mine.length ? mine.reduce((n, r) => n + r.grade, 0) / mine.length : null, at = ids.indexOf(s.id);
+    const pod = (i, size, color) => ids[i] ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "display:inline-block;background:" + color + ";border-radius:14px;padding:2px 12px;font-weight:700;margin-bottom:-8px;position:relative" }, "#" + (i + 1)), face(size, color), h("div", { style: "font-size:.8rem;margin-top:4px" }, names[ids[i]] || ""), h("b", { style: "font-size:.85rem" }, score(i))) : h("div", { style: "flex:1" });
+    const row = (id, i) => h("div", { class: "card", style: "display:flex;gap:10px;align-items:center" + (id === s.id ? ";border:2px solid var(--gold)" : "") }, h("b", {}, "#" + (i + 1)), h("div", { style: "width:38px;height:38px" }, face(38, "#ddd")), h("span", { style: "flex:1" }, names[id] || ""), h("b", {}, score(i)));
+    const rest = h("div", {}, ...ids.slice(3, 5).map((id, k) => row(id, k + 3)));
+    const all = h("button", { class: "btn s o", onclick: () => { rest.replaceChildren(...ids.slice(3).map((id, k) => row(id, k + 3))); all.remove(); } }, "عرض الكل");
+    box.replaceChildren(h("div", { class: "between" }, h("b", { style: "font-size:1.15rem" }, "المتميزون"), ids.length > 5 ? all : ""),
+      ids.length ? h("div", { style: "display:flex;align-items:flex-end;background:var(--g);border-radius:18px;padding:14px 6px;margin:8px 0" }, pod(1, 70, "#9AA0A6"), pod(0, 92, "#F2B705"), pod(2, 70, "#C08457")) : empty("لا توجد متابعات في هذه الفترة."),
+      rest,
+      h("div", { class: "card", style: "text-align:center;border:2px solid var(--gold)" }, h("b", {}, at >= 0 ? "ترتيبك: " + (at + 1) + " من " + ids.length : "ليس لك ترتيب في هذه الفترة"), at >= 0 && score(at) ? h("div", {}, "درجتك: " + score(at)) : "", avg === null ? "" : h("div", { class: "meta" }, "متوسط علامتك: " + fx(avg))));
+  };
+  day.onchange = () => { mode = "d"; draw(); }; month.onchange = () => { mode = "m"; draw(); };
+  v.append(tabs, custom, box, h("div", { class: "sec" }, h("h3", {}, "آخر الإنجازات")),
+    ...(recs.length ? recs.slice(0, 5).map(r => h("div", { class: "card" }, h("b", {}, FT[r.type] + ": " + rng(r)), h("div", {}, "العلامة: " + grTxt(r.grade)), h("div", { class: "meta" }, dayName(isoOf(r.dayKey)) + " " + gDate(isoOf(r.dayKey))))) : [empty("القائمة فارغة")]));
+  draw();
+}
 function viewHome(v) {
+  if (me.role === "student") return studentHome(v);
   v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, me.name), h("span", { class: "rolechip" }, ROLES[me.role])), h("div", { class: "sec" }, h("h3", {}, "الوصول السريع")));
   const g = h("div", { class: "grid" });
   g.append(tile("calendar", "المواظبة", () => go("services", "attendance")));
@@ -608,7 +666,7 @@ const partOf = id => id === "institute" ? "institute" : "halaqa";
 const sinceKey = () => { const k = periodKeys(dayKey()); return Math.min(k.week, k.month * 100 + 1); };
 const reachOf = (recs, p) => recs.filter(r => r.type === "hifz" && r.grade >= 5).reduce((m, r) => Math.max(m, p.pos(r.toS, r.toA) + 1), 0);
 const prune = o => { const min = sinceKey(), out = {}; for (const id in o || {}) out[id] = Object.fromEntries(Object.entries(o[id]).filter(([x]) => parseInt(x, 10) >= min)); return out; };
-const rankList = (P, part, ty, per) => {
+const rankList = (P, part, ty, per, lim = 3) => {
   const c = rankCfg(part), k = periodKeys(dayKey()), inPer = x => periodKeys(parseInt(x, 10))[per] === k[per];
   const max = Math.max(1, ...Object.values(P.prog || {})), rows = [];
   const mean = l => l.reduce((a, b) => a + b, 0) / l.length;
@@ -626,24 +684,36 @@ const rankList = (P, part, ty, per) => {
     const w = c.prog + c.grade + c.att || 1;
     rows.push([id, Math.round((c.prog * vals.prog + c.grade * vals.grade + c.att * vals.att) / w)]);
   }
-  return rows.sort((x, y) => y[1] - x[1] || ((P.names || {})[x[0]] || "").localeCompare((P.names || {})[y[0]] || "", "ar")).slice(0, 3);
+  return rows.sort((x, y) => y[1] - x[1] || ((P.names || {})[x[0]] || "").localeCompare((P.names || {})[y[0]] || "", "ar")).slice(0, lim);
 };
 const makeTops = (P, part) => {
   const k = periodKeys(dayKey()), out = {};
   for (const ty of ["hifz", "rabt", "muraja", "all"]) {
     out[ty] = {};
-    for (const [per] of PERS) out[ty][per] = { key: k[per], top: rankList(P, part, ty, per).map(([id]) => ({ id, name: (P.names || {})[id] || "" })) };
+    for (const [per] of PERS) out[ty][per] = { key: k[per], top: rankList(P, part, ty, per).map(([id, sc]) => ({ id, sc, name: (P.names || {})[id] || "" })) };
   }
+  /* ترتيب كامل لليوم والأسبوع والشهر والسنة؛ السنة مجموع درجات أشهرها */
+  const full = per => rankList(P, part, "all", per, 500), mk = k.month, year = Math.floor(k.day / 10000), month = full("month");
+  P.hist = { ...(P.hist || {}), [mk]: Object.fromEntries(month) };
+  /* درجة السنة متوسط درجات أشهرها المسجلة */
+  const sum = {}; let months = 0;
+  for (const m in P.hist) if (Math.floor(m / 100) === year) { months++; for (const id in P.hist[m]) sum[id] = (sum[id] || 0) + P.hist[m][id]; }
+  const enc = l => l.map(([id, sc]) => id + "|" + sc);
+  const yr = Object.keys(sum).map(id => [id, Math.round(sum[id] / months)]).sort((x, y) => y[1] - x[1]);
+  out.rank = { d: { [k.day]: enc(full("day")) }, w: { [k.week]: enc(full("week")) }, m: { [mk]: enc(month) }, y: { [year]: enc(yr) } };
+  out.rv = 2;
+  out.rn = { ...(P.names || {}) };
   return out;
 };
-const boardData = P => ({ names: { ...(P.names || {}) }, q: prune(P.q), a: prune(P.a), prog: { ...(P.prog || {}) }, built: !!P.built });
+const boardData = P => ({ names: { ...(P.names || {}) }, q: prune(P.q), a: prune(P.a), prog: { ...(P.prog || {}) }, built: !!P.built, hist: { ...(P.hist || {}) } });
 async function editBoard(id, change) {
   await loadRank();
   const pref = doc(db, "points", id), tref = doc(db, "tops", id);
   await runTransaction(db, async t => {
     const P = boardData((await t.get(pref)).data() || {});
     change(P);
-    t.set(pref, P); t.set(tref, makeTops(P, partOf(id)));
+    const tops = makeTops(P, partOf(id)); /* يضيف إلى P.hist قبل الحفظ */
+    t.set(pref, P); t.set(tref, tops, { merge: true });
   });
 }
 async function moveRanking(id, name, from, to) {
@@ -857,7 +927,7 @@ async function renameStudent(id, newName) {
     await runTransaction(db, async t => {
       const pr = doc(db, "points", sc), tr = doc(db, "tops", sc), P = (await t.get(pr)).data(), T = (await t.get(tr)).data();
       if (P && P.names && P.names[id]) t.update(pr, { ["names." + id]: newName });
-      if (T) { const nt = {}; for (const ty of ["hifz", "rabt", "muraja", "all"]) { nt[ty] = {}; for (const k of ["day", "week", "month"]) if (T[ty] && T[ty][k]) nt[ty][k] = { ...T[ty][k], top: (T[ty][k].top || []).map(x => x.id === id ? { ...x, name: newName } : x) }; } t.set(tr, nt); }
+      if (T) { const nt = {}; for (const ty of ["hifz", "rabt", "muraja", "all"]) { nt[ty] = {}; for (const k of ["day", "week", "month"]) if (T[ty] && T[ty][k]) nt[ty][k] = { ...T[ty][k], top: (T[ty][k].top || []).map(x => x.id === id ? { ...x, name: newName } : x) }; } t.set(tr, { ...nt, rn: { [id]: newName } }, { merge: true }); }
     });
   } catch (e) {}
 }
@@ -2137,7 +2207,7 @@ async function showBoards(box, s, fresh) {
       tabs.replaceChildren(...types.map(([ty, lb]) => h("button", { class: "btn s" + (ty === topTy ? "" : " o"), onclick: () => { topTy = ty; draw(); } }, lb)));
       body.replaceChildren(...PERS.map(([per, pl]) => {
         const t = !stf && docs[0] && docs[0][topTy] && docs[0][topTy][per];
-        const rows = stf ? rankList(P, part, topTy, per).map(([id, sc]) => (P.names[id] || "") + " (" + sc + " من 100)") : t && t.key === k[per] ? t.top.map(x => x.name) : [];
+        const rows = stf ? rankList(P, part, topTy, per).map(([id, sc]) => (P.names[id] || "") + " (" + sc + " من 100)") : t && t.key === k[per] ? t.top.map(x => x.name + (x.sc === undefined ? "" : " (" + x.sc + " من 100)")) : [];
         return h("div", { class: "card" }, h("b", {}, pl), ...(rows.length ? rows.map((r, i) => h("div", {}, (i + 1) + ". " + r)) : [h("div", { class: "meta" }, "لا توجد متابعات.")]));
       }));
     };
@@ -2205,7 +2275,12 @@ async function buildOwn() {
   if (!filters.length) return;
   const get = async c => (await Promise.all(filters.map(([k, v]) => getDocs(query(collection(db, c), where(k, "==", v)))))).flatMap(r => r.docs.map(d => ({ id: d.id, ...d.data() })));
   const studs = await get("students"), need = new Set();
-  for (const id of new Set(studs.map(scopeOf))) if (id !== "none" && !((await getDoc(doc(db, "points", id))).data() || {}).built) need.add(id);
+  for (const id of new Set(studs.map(scopeOf))) {
+    if (id === "none") continue;
+    const [p, tp] = await Promise.all([getDoc(doc(db, "points", id)), getDoc(doc(db, "tops", id))]);
+    if (!(p.data() || {}).built) need.add(id);
+    else if ((tp.data() || {}).rv !== 2) await editBoard(id, () => {}); /* البيانات جاهزة، تُحدَّث القوائم فقط */
+  }
   if (!need.size) return;
   const [rs, as] = await Promise.all([get("follow"), get("attendance")]);
   await loadPaths();
@@ -2221,7 +2296,7 @@ async function buildOwn() {
   });
 }
 async function recountPoints(force) {
-  const today = dayKey(), mark = "tb_recount2";
+  const today = dayKey(), mark = "tb_recount4";
   try { if (!force && localStorage.getItem(mark) === String(today)) return; } catch (e) {}
   const from = sinceKey(), iso = String(from).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3");
   const [rs, as, ss, ps] = await Promise.all([getDocs(query(collection(db, "follow"), where("dayKey", ">=", from))), getDocs(query(collection(db, "attendance"), where("date", ">=", iso))), getDocs(collection(db, "students")), getDocs(collection(db, "points"))]);
@@ -2245,7 +2320,9 @@ async function recountPoints(force) {
   for (const [id, b] of boards) {
     b.built = true;
     const w = writeBatch(db);
-    w.set(doc(db, "points", id), b); w.set(doc(db, "tops", id), makeTops(b, partOf(id)));
+    b.hist = { ...((old.get(id) || {}).hist || {}) };
+    const tops = makeTops(b, partOf(id));
+    w.set(doc(db, "points", id), b); w.set(doc(db, "tops", id), tops, { merge: true });
     await w.commit();
   }
   try { localStorage.setItem(mark, String(today)); } catch (e) {}
@@ -2264,7 +2341,7 @@ onAuthStateChanged(auth, async u => {
     localStorage.setItem("tb_in", "1"); /* الرابط الرئيسي يفتح التطبيق مباشرة */
     const ret = sessionStorage.getItem("tb_ret");
     if (ret) { sessionStorage.removeItem("tb_ret"); go("settings"); if (ret !== "1") go("settings", ret); }
-    else if (me.role === "student") go("services", "reports"); /* الطالب يدخل مباشرة إلى سجلاته */ /* العودة من صفحة الحسابات إلى لوحة التحكم */
+     /* العودة من صفحة الحسابات إلى لوحة التحكم */
     if (!mgr()) setTimeout(() => buildOwn().catch(e => console.warn("build", e)), 5000);
     if (mgr()) setTimeout(() => recountPoints().catch(e => console.warn("recount", e)), 20000); /* لا يزاحم تحميل الشاشات */
   } catch (e) {
