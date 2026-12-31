@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-85"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-89"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -210,7 +210,10 @@ details.acc{margin-bottom:10px}details.acc>summary{display:block;list-style:none
 .sh-tabs .btn{border:1.5px solid var(--line);border-radius:12px}
 .sh-tabs .btn.o{color:var(--ink)}
 .sh-green{background:linear-gradient(160deg,var(--g),var(--g-d));color:#fff;border-radius:18px;padding:14px 10px;margin:8px 0}
-.sh-mine{margin:12px 18px}
+.sh-mine{margin:8px 18px;padding:8px 8px;line-height:1.35}
+.sh-mine .sh-kpi b{font-size:1rem}
+.sh-mine .sh-kpi small{font-size:.7rem}
+.sh-mine .sh-bar{height:5px;margin:6px 6px 4px}
 .sh-kpi{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center}
 .sh-kpi>div+div{border-inline-start:1px solid rgba(255,255,255,.18)}
 .sh-kpi small{display:block;color:#cfe0d3;font-size:.76rem}
@@ -410,7 +413,8 @@ async function studentHome(v) {
     const mine = att.filter(r => inPeriod(+r.date.replace(/-/g, "")));
     const [kind, key] = pick(), one = kind === "d" && mine[0];
     const K = [["present", "حاضر", "عدد الحضور"], ["absent", "غائب", "عدد الغياب"], ["late", "متأخر", "عدد التأخرات"], ["excused", "متعذر", "متعذر"]];
-    const counts = K.filter(([k]) => mine.some(r => r.status === k)).map(([k, l]) => mine.filter(r => r.status === k).length + " " + l).join(" - ");
+    const days_ = n => n === 2 ? "يومان" : n + (n >= 3 && n <= 10 ? " أيام" : " يوم");
+    const counts = [["present", "حاضر"], ["absent", "غياب"], ["late", "تأخر"], ["excused", "متعذر"]].map(([k, l]) => [mine.filter(r => r.status === k).length, l]).filter(([n]) => n).map(([n, l]) => days_(n) + " " + l).join("، ");
     const self = kind === "d" ? (one ? ST[one.status][0] : "لم يتم تسجيل حضورك" + (tab === "d0" ? " بعد" : "")) : counts || "لم يتم تسجيل حضورك";
     const days = Object.keys(group).filter(d => inPeriod(+d));
     const LOOK = { present: ["✓", "#1E7A47", "#E5EFE7"], absent: ["✕", "#A93229", "#FAEAE7"], late: ["◷", "#AC7B0A", "#F6ECD3"], excused: ["!", "#566C80", "#E6ECF2"] };
@@ -454,12 +458,12 @@ async function studentHome(v) {
     prev = Math.max(0, ...Object.keys(group).map(Number).filter(d => d < tk && Object.values(group[d]).some(n => n > 0)));
     when.textContent = period();
     loadAtt();
-    const [kind, key] = pick(), list = (((data.rank || {})[kind] || {})[key] || []).map(x => x.split("|")), ids = list.map(x => x[0]), names = data.rn || {};
+    const [kind, key] = pick(), off = new Set(tab === "d0" || tab === "d1" ? (data.off || {})[key] || [] : []), list = (((data.rank || {})[kind] || {})[key] || []).map(x => x.split("|")).filter(x => !off.has(x[0])), ids = list.map(x => x[0]), names = data.rn || {};
     const score = i => list[i] && list[i][1] !== undefined ? list[i][1] + "%" : "";
     const mine = recs.filter(r => kind === "d" ? r.dayKey === key : kind === "w" ? periodKeys(r.dayKey).week === key : Math.floor(r.dayKey / (kind === "m" ? 100 : 10000)) === key);
     const avg = mine.length ? mine.reduce((n, r) => n + r.grade, 0) / mine.length : null, at = ids.indexOf(s.id);
-    const pod = (i, size, color) => ids[i] ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "display:inline-block;background:" + color + ";border-radius:14px;padding:2px 12px;font-weight:700;margin-bottom:-8px;position:relative" }, "★ " + (i + 1)), face(size, color), h("div", { style: "font-size:.8rem;margin-top:4px" }, names[ids[i]] || ""), h("b", { style: "font-size:.85rem" }, score(i))) : tab === "d0" ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "font-weight:700" }, "★ " + (i + 1)), hour(size * .7), h("div", { style: "font-size:.75rem" }, "لم يسمّع")) : h("div", { style: "flex:1" });
-    const waiting = tab === "d0" ? Object.keys(names).filter(id => !ids.includes(id)) : [];
+    const pod = (i, size, color) => ids[i] ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "display:inline-block;background:" + color + ";border-radius:14px;padding:2px 12px;font-weight:700;margin-bottom:-8px;position:relative" }, "★ " + (i + 1)), face(size, color), h("div", { style: "font-size:.8rem;margin-top:4px" }, names[ids[i]] || ""), h("b", { style: "font-size:.85rem" }, score(i))) : tab === "d0" && i < ids.length + waiting.length ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "font-weight:700" }, "★ " + (i + 1)), hour(size * .7), h("div", { style: "font-size:.75rem" }, "لم يسمّع")) : h("div", { style: "flex:1" });
+    const waiting = tab === "d0" ? Object.keys(names).filter(id => !ids.includes(id) && !off.has(id)) : [];
     const hour = size => { const x = h("div", { class: "hg", style: "font-size:" + size + "px;display:block;width:" + size + "px;margin:6px auto" }); x.innerHTML = HOURGLASS; return x; };
     const wrow = (id, i) => h("div", { class: "card", style: "display:flex;gap:10px;align-items:center" }, h("b", {}, "★ " + (i + 1)), hour(30), h("span", { class: "meta", style: "flex:1" }, "لم يسمّع"));
     const row = (id, i) => h("div", { class: "card sh-row" + (id === s.id ? " me" : "") }, h("span", { class: "st" }, "★"), h("b", {}, (i + 1) + " - " + (names[id] || "") + (score(i) ? " – " + score(i) : "")), id === s.id ? h("span", { class: "sh-you" }, "أنت") : "");
@@ -475,16 +479,16 @@ async function studentHome(v) {
     const kpi = (label, value, sub) => h("div", {}, h("small", {}, label), h("b", {}, value), h("small", {}, sub));
     const bar = h("i"); bar.style.width = Math.min(100, my_ || 0) + "%";
     const rankCard = h("div", { class: "sh-green sh-mine" }, h("div", { class: "sh-kpi" },
-        kpi("★ مركزك", at < 0 ? "—" : nth(at), at < 0 ? "" : "من " + ids.length),
-        kpi("نسبتك الكلية", my_ === null ? "—" : my_ + "%", "من 100%"),
-        kpi("متوسط تسميعك", avg === null ? "—" : avg.toFixed(1) + " / 10", avg === null ? "" : GR[Math.round(avg)])),
+        kpi("★ مركزك", at < 0 ? "—" : nth(at), ""),
+        kpi("نسبتك الكلية", my_ === null ? "—" : my_ + "%", ""),
+        kpi("متوسط تسميعك", avg === null ? "—" : avg.toFixed(1) + " / 10" + " · " + GR[Math.round(avg)], "")),
       h("div", { class: "sh-bar" }, bar), h("div", { style: "text-align:center;font-size:.82rem;color:#cfe0d3" }, gap));
     box.replaceChildren(h("div", { class: "between" }, h("b", { style: "font-size:1.15rem;color:var(--g)" }, "المتميزون"), ids.length > 5 ? all : ""),
       tab === "d0" && waiting.length ? h("div", { class: "meta", style: "text-align:center" }, "ترتيب اليوم غير نهائي، فبعض الطلاب لم يُسمَّعوا بعد.") : "",
       ids.length || tab === "d0" ? h("div", { class: "sh-green", style: "display:flex;align-items:flex-end" }, pod(1, 62, "#9AA0A6"), pod(0, 80, "#F2B705"), pod(2, 62, "#C08457")) : empty("لا توجد متابعات في هذه الفترة."),
+      rankCard,
       rest,
-      h("div", {}, ...waiting.slice(0, 10).map((id, k) => wrow(id, ids.length + k)).filter((_, k) => ids.length + k >= 3)),
-      rankCard);
+      h("div", {}, ...waiting.slice(0, 10).map((id, k) => wrow(id, ids.length + k)).filter((_, k) => ids.length + k >= 3)));
   };
   day.onchange = () => { mode = "d"; draw(); }; month.onchange = () => { mode = "m"; draw(); };
   const done = r => h("div", { class: "card sh-done" }, h("b", {}, FT[r.type] + ": " + rng(r)), h("div", {}, h("span", { class: "sh-grade" }, "العلامة: " + grTxt(r.grade))), h("div", { class: "meta" }, dayName(isoOf(r.dayKey)) + " " + gDate(isoOf(r.dayKey))));
@@ -790,7 +794,9 @@ const makeTops = (P, part) => {
   const stat = { [k.day]: { present: 0, absent: 0, late: 0, excused: 0 } };
   for (const id in P.a || {}) for (const [d, v] of Object.entries(P.a[id])) { stat[d] ||= { present: 0, absent: 0, late: 0, excused: 0 }; stat[d][v]++; }
   out.stat = { d: stat };
-  out.rv = 6;
+  /* الغائبون والمتعذرون لكل يوم، لاستبعادهم من ترتيب اليوم والأمس */
+  out.off = Object.fromEntries(Object.keys(stat).map(d => [d, Object.keys(P.a || {}).filter(id => ["absent", "excused"].includes(P.a[id][d]))]));
+  out.rv = 7;
   out.rn = { ...(P.names || {}) };
   return out;
 };
@@ -2384,7 +2390,7 @@ async function buildOwn() {
     if (id === "none") continue;
     const [p, tp] = await Promise.all([getDoc(doc(db, "points", id)), getDoc(doc(db, "tops", id))]);
     if (!(p.data() || {}).built) need.add(id);
-    else if ((tp.data() || {}).rv !== 6) await editBoard(id, () => {}); /* البيانات جاهزة، تُحدَّث القوائم فقط */
+    else if ((tp.data() || {}).rv !== 7) await editBoard(id, () => {}); /* البيانات جاهزة، تُحدَّث القوائم فقط */
   }
   if (!need.size) return;
   const [rs, as] = await Promise.all([get("follow"), get("attendance")]);
@@ -2401,7 +2407,7 @@ async function buildOwn() {
   });
 }
 async function recountPoints(force) {
-  const today = dayKey(), mark = "tb_recount8";
+  const today = dayKey(), mark = "tb_recount9";
   try { if (!force && localStorage.getItem(mark) === String(today)) return; } catch (e) {}
   const from = sinceKey(), iso = String(from).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3");
   const [rs, as, ss, ps] = await Promise.all([getDocs(query(collection(db, "follow"), where("dayKey", ">=", from))), getDocs(query(collection(db, "attendance"), where("date", ">=", iso))), getDocs(collection(db, "students")), getDocs(collection(db, "points"))]);
