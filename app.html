@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-92"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-94"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -213,6 +213,11 @@ details.acc{margin-bottom:10px}details.acc>summary{display:block;list-style:none
 .who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .who .place{flex:1 1 150px;min-width:0;font-weight:600;font-size:.92rem;line-height:1.6;overflow-wrap:anywhere}
 .hero h2{overflow-wrap:anywhere}
+.sh-now{border:2px solid var(--gold)}
+.sh-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sh-line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.sh-line>span{min-width:0;overflow-wrap:anywhere}
+.sh-line>b{flex:none}
 .sh-att{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .sh-att span{border-radius:10px;padding:6px 4px;text-align:center;font-size:.86rem;font-weight:700;white-space:nowrap}
 .card.sh-row{padding:11px 10px}
@@ -513,7 +518,7 @@ async function studentHome(v) {
 /* رأس الرئيسية: الدور والموقع لكل الحسابات */
 const whoLine = place => h("div", { class: "who" }, h("span", { class: "rolechip" }, ROLES[me.role]), place);
 async function myPlace() {
-  if (mgr()) return "جميع المساجد والمعهد";
+  if (mgr()) return "جميع حلقات المساجد والمعهد";
   const center = async () => { await fetchTop("config", "general").catch(() => {}); return (topDocs["config/general"] || {}).centerName || DEF_CENTER; };
   if (me.role === "institute") return center();
   const none = "لم يُحدد موقعك بعد";
@@ -530,17 +535,75 @@ async function myPlace() {
   const names = hs.length <= 2 ? hs.map(x => hlq(x.name)).join("، ") : hs.length + (hs.length <= 10 ? " حلقات" : " حلقة");
   return [ms.length === 1 ? ms[0] : "", names].filter(Boolean).join(" — ");
 }
+/* رئيسية العاملين: ترتيب يناسب كل دور */
+const openFol = k => { folTab = k; go("services", "follow"); };
+const hbtn = (label, fn, alt) => h("button", { class: "btn s" + (alt ? " o" : ""), onclick: fn }, label);
+const hcard = (title, state, btns, mark) => h("div", { class: "card" + (mark === "now" ? " sh-now" : "") }, h("b", {}, (mark === "done" ? "✓ " : "") + title), state || "", btns && btns.length ? h("div", { class: "sh-btns" }, ...btns) : "");
+const note = t => h("div", { class: "meta" }, t);
+const chips = list => h("div", { class: "sh-att" }, ...[["present", "حاضر", "ok"], ["absent", "غائب", "err"], ["late", "متأخر", "wa"], ["excused", "متعذر", "ex"]].map(([k, l, c]) => h("span", { style: "background:var(--g-xs);color:var(--" + c + ")" }, l + ": " + list.filter(a => a.status === k).length)));
+async function homeData() {
+  const f = me.role === "halaqa" ? [["halaqaUid", me.uid]] : me.role === "institute" ? [["siteId", "institute"]] : me.role === "supervisor" ? sites().map(x => ["siteId", x]) : [null];
+  const get = async (c, ...more) => (await Promise.all(f.map(x => getDocs(query(collection(db, c), ...(x ? [where(x[0], "==", x[1])] : []), ...more))))).flatMap(r => r.docs.map(d => ({ id: d.id, ...d.data() })));
+  const [studs, att, fol] = await Promise.all([get("students"), get("attendance", where("date", "==", today())), get("follow", where("dayKey", "==", dayKey()))]);
+  return { studs: studs.filter(s => !s.suspended), att, fol };
+}
+function teacherHome(box, D, pending, sel) {
+  const ids = [...new Set(D.studs.map(s => s.halaqaId || ""))];
+  sel = ids.includes(sel) ? sel : ids[0];
+  const studs = ids.length > 1 ? D.studs.filter(s => (s.halaqaId || "") === sel) : D.studs;
+  const mine = new Set(studs.map(s => s.id)), att = D.att.filter(a => mine.has(a.studentId));
+  const here = att.filter(a => a.status === "present" || a.status === "late"), heard = new Set(D.fol.map(r => r.studentId));
+  const done = here.filter(a => heard.has(a.studentId)).length;
+  const s1 = studs.length > 0 && att.length >= studs.length, s2 = s1 && done >= here.length;
+  box.replaceChildren(
+    ids.length > 1 ? h("div", { class: "sh-btns" }, ...ids.map(i => hbtn(hlq((D.studs.find(s => (s.halaqaId || "") === i) || {}).halaqaName) || "حلقة", () => teacherHome(box, D, pending, i), i !== sel))) : "",
+    hcard("تسجيل الحضور", att.length ? h("div", {}, note("سُجل " + att.length + " من " + studs.length), chips(att)) : note("لم يُسجل بعد"), [hbtn(s1 ? "تعديل الحضور" : att.length ? "أكمل التسجيل" : "سجّل الآن", () => go("services", "attendance"), s1)], s1 ? "done" : "now"),
+    hcard("المتابعة", note(here.length ? "سمّع " + done + " من " + here.length : "تبدأ بعد تسجيل الحضور"), [hbtn("أكمل المتابعة", () => openFol("f"), !s1 || s2)], s2 && here.length ? "done" : s1 ? "now" : ""),
+    hcard("الطلاب", note("عدد الطلاب: " + studs.length + (pending ? " — طلبات إضافة بانتظار الموافقة: " + pending : "")), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]),
+    hcard("الإنجاز الجماعي واللقاء التربوي", "", [hbtn("الإنجاز الجماعي", () => openFol("g"), true), hbtn("اللقاء التربوي", () => openFol("a"), true)]),
+    hcard("المتميزون", "", [hbtn("عرض المتميزين", () => go("services", "top"), true)]));
+}
+async function staffHome(box) {
+  box.replaceChildren(empty("جارٍ التحميل…"));
+  try {
+    if (["halaqa", "institute"].includes(me.role)) {
+      const [D, rq] = await Promise.all([homeData(), getDocs(query(RQ(), where("requesterUid", "==", me.uid))).catch(() => ({ docs: [] }))]);
+      return teacherHome(box, D, rq.docs.filter(d => d.data().status === "pending" && (d.data().type || "add_student") === "add_student").length);
+    }
+    const [D, allH, ms] = await Promise.all([homeData(), loadHalaqat(), mgr() ? getDocs(collection(db, "mosques")).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))) : []]);
+    const groups = allH.filter(x => !x.suspended).map(x => ({ name: [hlq(x.name), x.mosqueName].filter(Boolean).join(" — "), list: D.studs.filter(s => s.halaqaId === x.id) }));
+    if (mgr() || sites().includes("institute")) groups.push({ name: "المعهد", list: D.studs.filter(s => s.siteId === "institute") });
+    const marked = new Set(D.att.map(a => a.studentId));
+    const rows = groups.filter(g => g.list.length).map(g => ({ name: g.name, n: g.list.filter(s => marked.has(s.id)).length, t: g.list.length })).sort((a, b) => a.n / a.t - b.n / b.t);
+    const line = (name, value, bad) => h("div", { class: "sh-line" }, h("span", {}, name), h("b", { style: bad ? "color:var(--err)" : "" }, value));
+    const hRows = list => list.map(r => line(r.name, r.n ? r.n + " / " + r.t : "لم يُسجل", !r.n));
+    const approve = mgr() || (await approveSites()).length > 0;
+    const [reqs, accts] = await Promise.all([approve ? pendingForMe().catch(() => []) : [], canAcc() ? pendingAccounts().catch(() => []) : []]);
+    const asks = approve || canAcc() ? hcard(me.role === "admin" ? "طلبات الحسابات وكلمات المرور" : "الطلبات المنتظرة", note(reqs.length + accts.length ? "عدد الطلبات: " + (reqs.length + accts.length) : "لا توجد طلبات"), [hbtn("عرض الطلبات", () => go("alerts"), !(reqs.length + accts.length))], reqs.length + accts.length ? "now" : "") : "";
+    const stats = hcard("حضور اليوم", chips(D.att));
+    const top = hcard("المتميزون", "", [hbtn("عرض المتميزين", () => go("services", "top"), true)]);
+    if (!mgr()) return box.replaceChildren(hcard("الحلقات", rows.length ? h("div", {}, ...hRows(rows)) : note("لا يوجد طلاب بعد"), [hbtn("المواظبة", () => go("services", "attendance"), true)]), asks, stats,
+      hcard("الطلاب", note("عدد الطلاب: " + D.studs.length), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]), top);
+    const places = [...ms, { id: "institute", name: "المعهد" }].map(m => { const all = D.studs.filter(s => s.siteId === m.id); return line(m.name, all.length ? "حضر " + D.att.filter(a => a.siteId === m.id && (a.status === "present" || a.status === "late")).length + " من " + all.length : "لا طلاب"); });
+    const late = rows.filter(r => r.n < r.t);
+    box.replaceChildren(...(me.role === "admin" ? [asks] : []),
+      hcard("المساجد والمعهد اليوم", h("div", {}, ...places)), stats,
+      hcard("الحلقات المتأخرة", late.length ? h("div", {}, ...hRows(late)) : note("اكتمل تسجيل الحضور")),
+      me.role === "admin" ? "" : asks,
+      hcard("الإضافة والإدارة", note("عدد الطلاب: " + D.studs.length), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("الإدارة", () => go("settings", "manage"), true), hbtn("التقارير", () => go("services", "reports"), true)]), top);
+  } catch (e) {
+    console.warn(e);
+    box.replaceChildren(empty("تعذر التحميل (" + (e.code || e.message) + ")"), hbtn("إعادة المحاولة", () => staffHome(box)));
+  }
+}
 function viewHome(v) {
   if (me.role === "student") return studentHome(v);
   const place = h("span", { class: "place" });
   myPlace().then(t => place.textContent = t).catch(e => console.warn(e));
-  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, me.name), whoLine(place)), h("div", { class: "sec" }, h("h3", {}, "الوصول السريع")));
-  const g = h("div", { class: "grid" });
-  g.append(tile("calendar", "المواظبة", () => go("services", "attendance")));
-  if (canFollow()) g.append(tile("search", "المتابعة", () => go("services", "follow")));
-  if (staff() || canReq()) g.append(tile("plus", "إضافة طالب", () => go("services", "students", { add: true })));
-  g.append(tile("grid", "كل الخدمات", () => go("services")));
-  v.append(g);
+  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, me.name), whoLine(place)));
+  const box = h("div", { style: "margin-top:12px" });
+  v.append(box);
+  staffHome(box);
 }
 function viewServices(v) {
   if (worlds().length > 1) {
