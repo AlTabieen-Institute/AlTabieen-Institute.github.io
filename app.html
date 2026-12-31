@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-90"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-92"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -210,6 +210,9 @@ details.acc{margin-bottom:10px}details.acc>summary{display:block;list-style:none
 .sh-tabs .btn{border:1.5px solid var(--line);border-radius:12px}
 .sh-tabs .btn.o{color:var(--ink)}
 .sh-green{background:linear-gradient(160deg,var(--g),var(--g-d));color:#fff;border-radius:18px;padding:14px 10px;margin:8px 0}
+.who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.who .place{flex:1 1 150px;min-width:0;font-weight:600;font-size:.92rem;line-height:1.6;overflow-wrap:anywhere}
+.hero h2{overflow-wrap:anywhere}
 .sh-att{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .sh-att span{border-radius:10px;padding:6px 4px;text-align:center;font-size:.86rem;font-weight:700;white-space:nowrap}
 .card.sh-row{padding:11px 10px}
@@ -399,7 +402,7 @@ async function studentHome(v) {
   if (!wait.isConnected) return;
   wait.remove();
   if (!s) return v.append(empty("حسابك غير مرتبط باسم طالب بعد. راجع المعهد."));
-  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, s.name), h("span", { class: "rolechip" }, ROLES[me.role]), h("span", { style: "margin-inline-start:10px;font-weight:700" }, s.world === "institute" ? (topDocs["config/general"] || {}).centerName || DEF_CENTER : [s.mosqueName, hlq(s.halaqaName)].filter(Boolean).join(" — "))));
+  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, s.name), whoLine(h("span", { class: "place" }, s.world === "institute" ? (topDocs["config/general"] || {}).centerName || DEF_CENTER : [s.mosqueName, hlq(s.halaqaName)].filter(Boolean).join(" — ")))));
   const t = today(), tk = dayKey(), y = new Date(t + "T00:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
   let tab = "d0", turn = 0, prev = 0, group = {};
   const day = h("input", { type: "date", value: t }), month = h("select", {}, h("option", { value: "" }, "— اختر الشهر —"), ...Array.from({ length: 12 }, (_, i) => {
@@ -488,7 +491,7 @@ async function studentHome(v) {
     const rankCard = h("div", { class: "sh-green sh-mine" }, h("div", { class: "sh-kpi" },
         kpi("★ مركزك", at < 0 ? "—" : nth(at), ""),
         kpi("نسبتك الكلية", my_ === null ? "—" : my_ + "%", ""),
-        kpi("متوسط تسميعك", avg === null ? "—" : avg.toFixed(1) + " / 10" + " · " + GR[Math.round(avg)], "")),
+        kpi("متوسط تسميعك", avg === null ? "—" : avg.toFixed(1) + " / 10", avg === null ? "" : GR[Math.round(avg)])),
       h("div", { class: "sh-bar" }, bar), h("div", { style: "text-align:center;font-size:.82rem;color:#cfe0d3" }, gap));
     box.replaceChildren(h("div", { class: "between" }, h("b", { style: "font-size:1.15rem;color:var(--g)" }, "المتميزون"), ids.length > 5 ? all : ""),
       tab === "d0" && waiting.length ? h("div", { class: "meta", style: "text-align:center" }, "ترتيب اليوم غير نهائي، فبعض الطلاب لم يُسمَّعوا بعد.") : "",
@@ -507,9 +510,31 @@ async function studentHome(v) {
     title("أرقام وإحصاءات", h("button", { class: "btn s o", onclick: () => go("services", "repAtt") }, "عرض المزيد")), stats);
   draw();
 }
+/* رأس الرئيسية: الدور والموقع لكل الحسابات */
+const whoLine = place => h("div", { class: "who" }, h("span", { class: "rolechip" }, ROLES[me.role]), place);
+async function myPlace() {
+  if (mgr()) return "جميع المساجد والمعهد";
+  const center = async () => { await fetchTop("config", "general").catch(() => {}); return (topDocs["config/general"] || {}).centerName || DEF_CENTER; };
+  if (me.role === "institute") return center();
+  const none = "لم يُحدد موقعك بعد";
+  if (me.role === "supervisor") {
+    const ids = sites().filter(x => x !== "institute"), out = [];
+    if (ids.length === 1) out.push(((await getDoc(doc(db, "mosques", ids[0]))).data() || {}).name);
+    else if (ids.length) out.push(ids.length === 2 ? "مسجدان" : ids.length + (ids.length <= 10 ? " مساجد" : " مسجدًا"));
+    if (sites().includes("institute")) out.push(await center());
+    return out.filter(Boolean).join("، ") || none;
+  }
+  const hs = (await getDocs(query(collection(db, "halaqat"), where("teacherUid", "==", me.uid)))).docs.map(d => d.data()).filter(x => !x.suspended);
+  if (!hs.length) return none;
+  const ms = [...new Set(hs.map(x => x.mosqueName).filter(Boolean))];
+  const names = hs.length <= 2 ? hs.map(x => hlq(x.name)).join("، ") : hs.length + (hs.length <= 10 ? " حلقات" : " حلقة");
+  return [ms.length === 1 ? ms[0] : "", names].filter(Boolean).join(" — ");
+}
 function viewHome(v) {
   if (me.role === "student") return studentHome(v);
-  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, me.name), h("span", { class: "rolechip" }, ROLES[me.role])), h("div", { class: "sec" }, h("h3", {}, "الوصول السريع")));
+  const place = h("span", { class: "place" });
+  myPlace().then(t => place.textContent = t).catch(e => console.warn(e));
+  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, me.name), whoLine(place)), h("div", { class: "sec" }, h("h3", {}, "الوصول السريع")));
   const g = h("div", { class: "grid" });
   g.append(tile("calendar", "المواظبة", () => go("services", "attendance")));
   if (canFollow()) g.append(tile("search", "المتابعة", () => go("services", "follow")));
