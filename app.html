@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-78"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-80"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -709,17 +709,19 @@ const partOf = id => id === "institute" ? "institute" : "halaqa";
 const sinceKey = () => { const k = periodKeys(dayKey()); return Math.min(k.week, k.month * 100 + 1); };
 const reachOf = (recs, p) => recs.filter(r => r.type === "hifz" && r.grade >= 5).reduce((m, r) => Math.max(m, p.pos(r.toS, r.toA) + 1), 0);
 const prune = o => { const min = sinceKey(), out = {}; for (const id in o || {}) out[id] = Object.fromEntries(Object.entries(o[id]).filter(([x]) => parseInt(x, 10) >= min)); return out; };
-const rankList = (P, part, ty, per, lim = 3, ref) => {
+const rankList = (P, part, ty, per, lim = 5, ref) => {
   const c = rankCfg(part), k = periodKeys(ref || dayKey()), inPer = x => periodKeys(parseInt(x, 10))[per] === k[per];
   const max = Math.max(1, ...Object.values(P.prog || {})), rows = [];
   const mean = l => l.reduce((a, b) => a + b, 0) / l.length;
   for (const id in P.q || {}) {
-    const got = Object.entries(P.q[id]).filter(([x]) => inPer(x));
+    /* لا يدخل الترتيب تسميعٌ في يوم لا حضور فيه */
+    const here = x => ["present", "late"].includes(((P.a || {})[id] || {})[parseInt(x, 10)]);
+    const got = Object.entries(P.q[id]).filter(([x]) => inPer(x) && here(x));
     const of = t => got.filter(([x]) => x.endsWith("_" + t)).map(e => e[1] * 10);
     let grade;
     if (ty === "all") {
       if (!got.length) continue;
-      const ts = ["hifz", "rabt", "muraja"], tot = ts.reduce((n, t) => n + c[t], 0) || 1;
+      const ts = ["hifz", "rabt", "muraja"].filter(t => Object.values(P.q || {}).some(o => Object.keys(o).some(x => inPer(x) && x.endsWith("_" + t)))), tot = ts.reduce((n, t) => n + c[t], 0) || 1;
       grade = ts.reduce((n, t) => n + c[t] * (of(t).length ? mean(of(t)) : 0), 0) / tot;
     } else { const l = of(ty); if (!l.length) continue; grade = mean(l); }
     const at = Object.entries((P.a || {})[id] || {}).filter(([x, v]) => inPer(x) && v !== "excused").map(e => e[1] === "present" ? 100 : e[1] === "late" ? 50 : 0);
@@ -745,7 +747,7 @@ const makeTops = (P, part) => {
   const yr = Object.keys(sum).map(id => [id, Math.round(sum[id] / months)]).sort((x, y) => y[1] - x[1]);
   const days = [...new Set(Object.values(P.q || {}).flatMap(o => Object.keys(o).map(x => parseInt(x, 10))))];
   out.rank = { d: Object.fromEntries([k.day, ...days].map(d => [d, enc(rankList(P, part, "all", "day", 500, d))])), w: { [k.week]: enc(full("week")) }, m: { [mk]: enc(month) }, y: { [year]: enc(yr) } };
-  out.rv = 3;
+  out.rv = 5;
   out.rn = { ...(P.names || {}) };
   return out;
 };
@@ -2233,6 +2235,22 @@ const dkInt = d => d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.
 const periodKeys = k => { const d = dkDate(k); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 1) % 7); return { day: k, week: dkInt(d), month: Math.floor(k / 100) }; };
 const scopeOf = s => s.world === "institute" ? "institute" : (s.halaqaId || "none");
 let topTy = null; /* النوع المعروض في المتميزين */
+/* اسم قابل للضغط: يفتح تحته جدول آخر حفظ وربط ومراجعة */
+function nameRow(r, i) {
+  const out = h("div"), head = h("div", { style: "cursor:pointer;padding:5px 0" }, (i + 1) + ". " + r.text + " ▼");
+  head.onclick = async () => {
+    if (out.childNodes.length) return out.replaceChildren();
+    out.replaceChildren(empty("جارٍ التحميل…"));
+    try {
+      const st = me.role === "student" ? (await loadStudents()).find(x => x.id === r.id) : { id: r.id, ...(await getDoc(doc(db, "students", r.id))).data() };
+      if (!st) return out.replaceChildren(h("div", { class: "meta" }, "تفاصيل الزملاء لا تظهر لحساب الطالب."));
+      const recs = (await getDocs(fq(r.id, st))).docs.map(d => d.data()).sort(newer);
+      const rows = ["hifz", "rabt", "muraja"].map(ty => { const x = recs.find(v => v.type === ty); return x ? [FT[ty], aya(x.fromS, x.fromA), aya(x.toS, x.toA), grTxt(x.grade), gDate(isoOf(x.dayKey))] : [FT[ty], "-", "-", "-", "-"]; });
+      out.replaceChildren(h("div", { class: "log" }, table([["النوع", "من", "إلى", "العلامة", "التاريخ"]], rows)));
+    } catch (e) { console.warn(e); out.replaceChildren(h("div", { class: "meta" }, "تعذر التحميل.")); }
+  };
+  return h("div", {}, head, out);
+}
 async function showBoards(box, s, fresh) {
   const stf = me.role !== "student", list = [].concat(s), part = list.some(x => x.world === "institute") ? "institute" : "halaqa";
   try {
@@ -2251,8 +2269,8 @@ async function showBoards(box, s, fresh) {
       tabs.replaceChildren(...types.map(([ty, lb]) => h("button", { class: "btn s" + (ty === topTy ? "" : " o"), onclick: () => { topTy = ty; draw(); } }, lb)));
       body.replaceChildren(...PERS.map(([per, pl]) => {
         const t = !stf && docs[0] && docs[0][topTy] && docs[0][topTy][per];
-        const rows = stf ? rankList(P, part, topTy, per).map(([id, sc]) => (P.names[id] || "") + " (" + sc + "%)") : t && t.key === k[per] ? t.top.map(x => x.name + (x.sc === undefined ? "" : " (" + x.sc + "%)")) : [];
-        return h("div", { class: "card" }, h("b", {}, pl), ...(rows.length ? rows.map((r, i) => h("div", {}, (i + 1) + ". " + r)) : [h("div", { class: "meta" }, "لا توجد متابعات.")]));
+        const rows = stf ? rankList(P, part, topTy, per).map(([id, sc]) => ({ id, text: (P.names[id] || "") + " (" + sc + "%)" })) : t && t.key === k[per] ? t.top.map(x => ({ id: x.id, text: x.name + (x.sc === undefined ? "" : " (" + x.sc + "%)") })) : [];
+        return h("div", { class: "card" }, h("b", {}, pl), ...(rows.length ? rows.map((r, i) => nameRow(r, i)) : [h("div", { class: "meta" }, "لا توجد متابعات.")]));
       }));
     };
     draw();
@@ -2323,7 +2341,7 @@ async function buildOwn() {
     if (id === "none") continue;
     const [p, tp] = await Promise.all([getDoc(doc(db, "points", id)), getDoc(doc(db, "tops", id))]);
     if (!(p.data() || {}).built) need.add(id);
-    else if ((tp.data() || {}).rv !== 3) await editBoard(id, () => {}); /* البيانات جاهزة، تُحدَّث القوائم فقط */
+    else if ((tp.data() || {}).rv !== 5) await editBoard(id, () => {}); /* البيانات جاهزة، تُحدَّث القوائم فقط */
   }
   if (!need.size) return;
   const [rs, as] = await Promise.all([get("follow"), get("attendance")]);
@@ -2340,7 +2358,7 @@ async function buildOwn() {
   });
 }
 async function recountPoints(force) {
-  const today = dayKey(), mark = "tb_recount5";
+  const today = dayKey(), mark = "tb_recount7";
   try { if (!force && localStorage.getItem(mark) === String(today)) return; } catch (e) {}
   const from = sinceKey(), iso = String(from).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3");
   const [rs, as, ss, ps] = await Promise.all([getDocs(query(collection(db, "follow"), where("dayKey", ">=", from))), getDocs(query(collection(db, "attendance"), where("date", ">=", iso))), getDocs(collection(db, "students")), getDocs(collection(db, "points"))]);
