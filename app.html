@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-81"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-82"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -2402,7 +2402,7 @@ async function recountPoints(force) {
   try { localStorage.setItem(mark, String(today)); } catch (e) {}
 }
 onAuthStateChanged(auth, async u => {
-  if (!u) { if (localStorage.getItem("tb_in")) localStorage.setItem("tb_why", "أنهى نظام الدخول الجلسة."); localStorage.removeItem("tb_in"); location.replace("login.html"); return; }
+  if (!u) { localStorage.removeItem("tb_in"); location.replace("login.html"); return; }
   try {
     const tick = syncClock(); /* يعمل مع قراءة الحساب في الوقت نفسه */
     const s = await getDoc(doc(db, "users", u.uid));
