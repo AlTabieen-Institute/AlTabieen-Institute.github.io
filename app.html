@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-77"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-78"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -266,6 +266,8 @@ const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
 const staff = () => ["admin", "manager", "supervisor"].includes(me.role);
+/* «حلقة» قبل اسم كل حلقة عند العرض */
+function hlq(n) { n = (n || "").trim(); return !n || n.startsWith("حلقة ") ? n : "حلقة " + n; }
 const mgr = () => ["admin", "manager"].includes(me.role);
 const sites = () => me.sites || [];
 const canAcc = () => mgr() || (me.role === "supervisor" && me.accts);
@@ -372,7 +374,7 @@ async function studentHome(v) {
   if (!wait.isConnected) return;
   wait.remove();
   if (!s) return v.append(empty("حسابك غير مرتبط باسم طالب بعد. راجع المعهد."));
-  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, s.name), h("span", { class: "rolechip" }, ROLES[me.role] + " · " + (s.world === "institute" ? (topDocs["config/general"] || {}).centerName || DEF_CENTER : [s.mosqueName, s.halaqaName].filter(Boolean).join(" — ")))));
+  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, s.name), h("span", { class: "rolechip" }, ROLES[me.role]), h("span", { style: "margin-inline-start:10px;font-weight:700" }, s.world === "institute" ? (topDocs["config/general"] || {}).centerName || DEF_CENTER : [s.mosqueName, hlq(s.halaqaName)].filter(Boolean).join(" — "))));
   const t = today(), tk = dayKey(), y = new Date(t + "T00:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
   let tab = "d0", turn = 0;
   const day = h("input", { type: "date", value: t }), month = h("select", {}, h("option", { value: "" }, "— اختر الشهر —"), ...Array.from({ length: 12 }, (_, i) => {
@@ -530,7 +532,7 @@ async function buildReport(x, A, B) {
   const total = ty => F.filter(r => r.type === ty).reduce((n, r) => n + pagesOf(r, P), 0);
   const tal = S.reduce((n, r) => n + pagesOf(r.talqin, P), 0), talTxt = t => t ? aya(t.fromS, t.fromA) + " إلى " + aya(t.toS, t.toA) : "";
   const acts = S.flatMap(r => (r.acts || []).map(a => ({ ...a, date: r.date })));
-  const head = [["اسم المعهد", (gen.data() || {}).centerName || DEF_CENTER, inst ? "القسم" : "اسم الحلقة", inst ? "المعهد" : x.name], inst ? ((gen.data() || {}).instName ? ["مشرف المعهد", gen.data().instName, "المكان", gen.data().centerName || DEF_CENTER] : ["المكان", (gen.data() || {}).centerName || DEF_CENTER]) : ["اسم المعلم", x.teacherName || "-", "المكان", x.mosqueName || "-"],
+  const head = [["اسم المعهد", (gen.data() || {}).centerName || DEF_CENTER, inst ? "القسم" : "اسم الحلقة", inst ? "المعهد" : hlq(x.name)], inst ? ((gen.data() || {}).instName ? ["مشرف المعهد", gen.data().instName, "المكان", gen.data().centerName || DEF_CENTER] : ["المكان", (gen.data() || {}).centerName || DEF_CENTER]) : ["اسم المعلم", x.teacherName || "-", "المكان", x.mosqueName || "-"],
     daily ? ["اليوم", dayName(A), "التاريخ", hDate(A) + " الموافق " + gDate(A) + " م"] : ["هجري", "من " + hDate(A) + " إلى " + hDate(B), "ميلادي", "من " + gDate(A) + " إلى " + gDate(B) + " م"]];
   const info = h("table", { class: "info" }, h("tbody", {}, ...head.map(r => r.length === 2 ? h("tr", {}, h("th", {}, r[0]), h("td", { colspan: 3 }, r[1])) : h("tr", {}, h("th", {}, r[0]), h("td", {}, r[1]), h("th", {}, r[2]), h("td", {}, r[3])))));
   let sum, detail;
@@ -661,7 +663,7 @@ async function viewRepPdf(v) {
   wait.remove();
   if (!hs.length) return v.append(empty("لا توجد حلقات."));
   const t = today(), date = x => h("input", { type: "date", value: x });
-  const sel = h("select", {}, ...hs.map(x => h("option", { value: x.id }, x.name + (x.mosqueName ? " — " + x.mosqueName : ""))));
+  const sel = h("select", {}, ...hs.map(x => h("option", { value: x.id }, hlq(x.name) + (x.mosqueName ? " — " + x.mosqueName : ""))));
   const kind = h("select", {}, ...[["d", "يومي"], ["w", "أسبوعي"], ["m", "شهري"], ["r", "بين تاريخين"]].map(([k, l]) => h("option", { value: k }, l)));
   const one = date(t), from = date(t.slice(0, 8) + "01"), to = date(t), L1 = h("label", {}, "التاريخ", one), L2 = h("div", {}, h("label", {}, "من", from), h("label", {}, "إلى", to));
   const out = h("div"), show = h("button", { class: "btn", style: "width:100%;margin-top:10px" }, "عرض التقرير");
@@ -834,7 +836,7 @@ async function acctCards(wrap) {
   const studs = (await Promise.all(sites().map(s => getDocs(query(collection(db, "students"), where("siteId", "==", s)))))).flatMap(r => r.docs).map(d => ({ id: d.id, ...d.data() })).filter(s => !s.ownerUid);
   ac.forEach(d => {
     const x = d.data();
-    const sel = h("select", {}, h("option", { value: "" }, "— ربط لاحقًا —"), ...studs.map(s => h("option", { value: s.id }, s.name + " — " + (s.world === "institute" ? "المعهد" : s.halaqaName || ""))));
+    const sel = h("select", {}, h("option", { value: "" }, "— ربط لاحقًا —"), ...studs.map(s => h("option", { value: s.id }, s.name + " — " + (s.world === "institute" ? "المعهد" : hlq(s.halaqaName)))));
     const ok = h("button", { class: "btn s" }, "موافقة كحساب طالب"), no = h("button", { class: "btn s no" }, "رفض");
     ok.onclick = async () => {
       ok.disabled = no.disabled = true;
@@ -874,7 +876,7 @@ function reqCard(d) {
   if (d.data().type === "pwreset") return reqCardPw(d);
   const x = d.data(), s = x.data;
   const c = h("div", { class: "card" }, h("b", {}, "طلب إضافة طالب: " + s.name),
-    h("div", { class: "meta" }, "من: " + x.requesterName + " · " + (x.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + (s.halaqaName || ""))),
+    h("div", { class: "meta" }, "من: " + x.requesterName + " · " + (x.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + hlq(s.halaqaName))),
     h("div", { class: "meta" }, "رقم الجوال: " + (s.gphone || "-")));
   const ok = h("button", { class: "btn s" }, "موافقة"), no = h("button", { class: "btn s no" }, "رفض");
   ok.onclick = async () => {
@@ -906,9 +908,9 @@ async function reqTransfer(s, v) {
   let hs;
   try { hs = (await getDocs(collection(db, "halaqat"))).docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.suspended && x.id !== s.halaqaId); } catch (e) { return toast("تعذر تحميل الحلقات."); }
   if (!hs.length) return toast("لا توجد حلقات أخرى.");
-  const sel = h("select", {}, h("option", { value: "" }, "— اختر الحلقة الجديدة —"), ...hs.map(x => h("option", { value: x.id }, (x.mosqueName || "") + " — " + x.name)));
+  const sel = h("select", {}, h("option", { value: "" }, "— اختر الحلقة الجديدة —"), ...hs.map(x => h("option", { value: x.id }, (x.mosqueName || "") + " — " + hlq(x.name))));
   const ok = h("button", { class: "btn", style: "width:100%;margin-top:12px" }, "إرسال طلب النقل");
-  v.replaceChildren(h("div", { class: "card" }, h("b", {}, "نقل الطالب: " + s.name), h("div", { class: "meta" }, "من: " + (s.mosqueName || "") + " — " + (s.halaqaName || "")), h("label", {}, "إلى", sel),
+  v.replaceChildren(h("div", { class: "card" }, h("b", {}, "نقل الطالب: " + s.name), h("div", { class: "meta" }, "من: " + (s.mosqueName || "") + " — " + hlq(s.halaqaName)), h("label", {}, "إلى", sel),
     h("div", { class: "meta" }, "النقل إلى مسجد آخر يوافق عليه المدير فقط."), ok,
     h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: () => go("services", "students") }, "إلغاء")));
   ok.onclick = async () => {
@@ -942,7 +944,7 @@ function applyCard(d, title, lines, apply, blocked) {
 function reqCardTransfer(d) {
   const x = d.data();
   return applyCard(d, "طلب نقل: " + x.studentName,
-    ["من: " + x.from + " ← إلى: " + x.to.mosqueName + " — " + x.to.halaqaName, "مقدّم الطلب: " + x.requesterName + (x.cross ? " · للمدير فقط" : "")],
+    ["من: " + hlq(x.from) + " ← إلى: " + x.to.mosqueName + " — " + hlq(x.to.halaqaName), "مقدّم الطلب: " + x.requesterName + (x.cross ? " · للمدير فقط" : "")],
     r => doTransfer(r), x.cross && !mgr());
 }
 function reqCardRename(d) {
@@ -1205,7 +1207,7 @@ async function viewStudents(v) {
 }
 function stuCard(s, v) {
   const c = h("div", { class: "card" }, h("b", {}, s.name),
-    h("div", { class: "meta" }, (s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "بدون حلقة")) + (s.memo ? " · " + s.memo : "")),
+    h("div", { class: "meta" }, (s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (hlq(s.halaqaName) || "بدون حلقة")) + (s.memo ? " · " + s.memo : "")),
     h("div", {}, "ولي الأمر: " + (s.guardian || "-")),
     h("div", {}, "رقم الجوال: ", tel(s.gphone)));
   c.append(accountArea(s));
@@ -1238,7 +1240,7 @@ async function studentForm(v, s) {
   const F = {};
   const f = (k, label, type = "text", ex = {}) => { F[k] = h("input", { type, value: s[k] || "", ...ex }); if (ex.value !== undefined) F[k].value = ex.value; return h("label", {}, label, F[k]); };
   hs = hs.filter(x => !x.suspended);
-  const sel = h("select", {}, h("option", { value: "" }, "— اختر الحلقة —"), ...hs.map(x => h("option", { value: x.id }, (x.mosqueName || "") + " — " + x.name)));
+  const sel = h("select", {}, h("option", { value: "" }, "— اختر الحلقة —"), ...hs.map(x => h("option", { value: x.id }, (x.mosqueName || "") + " — " + hlq(x.name))));
   sel.value = s.halaqaId || "";
   const notes = h("textarea", { rows: 3 }); notes.value = s.notes || "";
   const save = h("button", { class: "btn", style: "width:100%;margin-top:18px" }, "حفظ");
@@ -1335,7 +1337,7 @@ async function viewAttendance(v) {
     const r = rows();
     if (!r.length) list.append(empty("لا يوجد طلاب."));
     r.forEach(s => {
-      const bs = h("div", { class: "st" }), card = h("div", { class: "card" }, h("b", {}, s.name), h("div", { class: "meta" }, s.halaqaName || ""), bs);
+      const bs = h("div", { class: "st" }), card = h("div", { class: "card" }, h("b", {}, s.name), h("div", { class: "meta" }, hlq(s.halaqaName)), bs);
       const paint = () => {
         [...bs.children].forEach((x, i) => x.classList.toggle("on", Object.keys(ST)[i] === cur(s.id)));
         card.style.border = s.id in pend ? "2px solid var(--gold)" : "";
@@ -1410,7 +1412,7 @@ async function viewHalaqat(v) {
     const mh = hs.filter(x => x.mosqueId === m.id);
     if (!mh.length) return;
     v.append(h("b", {}, "🕌 " + m.name));
-    mh.forEach(x => v.append(h("div", { class: "card between" }, h("div", {}, h("b", {}, x.name), h("div", { class: "meta" }, "المشرف: " + (x.teacherName || "-"))), x.suspended ? h("span", { class: "pill no" }, "موقوفة") : "")));
+    mh.forEach(x => v.append(h("div", { class: "card between" }, h("div", {}, h("b", {}, hlq(x.name)), h("div", { class: "meta" }, "المشرف: " + (x.teacherName || "-"))), x.suspended ? h("span", { class: "pill no" }, "موقوفة") : "")));
   });
 }
 
@@ -1479,7 +1481,7 @@ async function viewManage(v) {
     if (!tsel.value) return toast("اختر مشرف الحلقة.");
     run(() => addDoc(collection(db, "halaqat"), { mosqueId: m.id, mosqueName: m.name, name: hn.value.trim(), teacherUid: tsel.value, teacherName: tsel.options[tsel.selectedIndex].text, suspended: false, createdAt: serverTimestamp() }), "تمت إضافة الحلقة");
   } }, "إضافة حلقة")));
-  hs.forEach(x => v.append(h("div", { class: "card" }, h("b", {}, x.name + (x.suspended ? " (موقوفة)" : "")),
+  hs.forEach(x => v.append(h("div", { class: "card" }, h("b", {}, hlq(x.name) + (x.suspended ? " (موقوفة)" : "")),
     h("div", { class: "meta" }, (x.mosqueName || "بدون مسجد") + " · " + (x.teacherName || "-")),
     h("div", { class: "row" },
       h("button", { class: "btn s o", onclick: e => editHalaqa(x, e.target.closest(".card")) }, "تعديل"),
@@ -1588,7 +1590,7 @@ async function viewAccounts(v) {
   studs.forEach(s => {
     const b = h("button", { class: "btn s" }, "إنشاء بيانات الدخول");
     const card = h("div", { class: "card" }, h("b", {}, s.name),
-      h("div", { class: "meta" }, (s.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + (s.halaqaName || "")) + " · رقم الجوال: " + (s.gphone || s.phone || "-")), h("div", { class: "row" }, b));
+      h("div", { class: "meta" }, (s.world === "institute" ? "المعهد" : (s.mosqueName || "") + " — " + hlq(s.halaqaName)) + " · رقم الجوال: " + (s.gphone || s.phone || "-")), h("div", { class: "row" }, b));
     b.onclick = async () => {
       if (!confirm("إنشاء حساب للطالب " + s.name + "؟")) return;
       b.disabled = true;
@@ -1744,7 +1746,7 @@ async function viewSession(v, kind) {
   if (!wait.isConnected) return;
   wait.remove();
   if (!hs.length) return v.append(empty("لا توجد حلقات."));
-  const sel = h("select", {}, ...hs.map(x => h("option", { value: x.id }, x.name + (x.mosqueName ? " — " + x.mosqueName : "")))), box = h("div");
+  const sel = h("select", {}, ...hs.map(x => h("option", { value: x.id }, hlq(x.name) + (x.mosqueName ? " — " + x.mosqueName : "")))), box = h("div");
   if (world !== "institute") v.append(h("label", {}, "الحلقة", sel));
   v.append(box);
   let turn = 0;
@@ -1885,7 +1887,7 @@ async function viewFollow(v) {
       const style = "width:100%;font:inherit;text-align:start;cursor:pointer;color:inherit" + (f ? ";background:#E3F1EA;border-right:4px solid var(--g)" : gray ? ";background:#ECEFEE;color:#4A5B56" : "");
       list.append(h("button", { class: "card between", style, onclick: () => go("services", "follow", { st: s }) },
         h("div", {}, h("b", {}, s.name),
-          h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "")),
+          h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + hlq(s.halaqaName)),
           ...(f ? f.map(x => h("div", { class: "meta", style: "margin-top:6px" }, h("div", { style: RC }, FT[x.type] + ": " + full([x.fromS, x.fromA], [x.toS, x.toA])), h("div", {}, "العلامة: " + grTxt(x.grade)))) : [])),
         f ? h("b", { style: "color:var(--g);font-size:1.3rem" }, "✓") : gray ? h("span", { class: "pill " + (a === "absent" ? "no" : "ex") }, ST[a][0]) : "›"));
     });
@@ -1905,7 +1907,7 @@ function followStudent(v, s) {
   const memoEl = h("div", { class: "meta", style: "white-space:pre-line" }, s.memo ? "الحفظ الحالي: " + s.memo : "");
   const bar = h("div", { class: "row" }), formBox = h("div"), hist = h("div"), attBox = h("div", { class: "card" }), gateMsg = h("div", { class: "meta", style: "margin-bottom:10px" });
   v.append(attBox, h("div", { class: "card" }, h("b", {}, s.name),
-    h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + (s.halaqaName || "")),
+    h("div", { class: "meta" }, s.world === "institute" ? "المعهد" : (s.mosqueName ? s.mosqueName + " — " : "") + hlq(s.halaqaName)),
     memoEl,
     h("div", { class: "row" }, h("button", { class: "btn s o", onclick: () => go("services", "follow") }, "‹ القائمة"))), bar, gateMsg, formBox, hist);
 
@@ -2295,7 +2297,7 @@ async function viewTop(v) {
   const all = me.role !== "student"; /* الجمع بين الحلقات يحتاج قراءة النقاط */
   msel.append(...(ms.length > 1 ? [h("option", { value: "" }, "كل الجوامع")] : []), ...ms.map(([id, n]) => h("option", { value: id }, n)));
   const inMosque = () => hs.filter(x => !msel.value || x.mosqueId === msel.value);
-  const fillH = () => { const l = inMosque(); hsel.replaceChildren(...(all && l.length > 1 ? [h("option", { value: "" }, "كل الحلقات")] : []), ...l.map(x => h("option", { value: x.id }, x.name + (msel.value ? "" : " — " + x.mosqueName)))); };
+  const fillH = () => { const l = inMosque(); hsel.replaceChildren(...(all && l.length > 1 ? [h("option", { value: "" }, "كل الحلقات")] : []), ...l.map(x => h("option", { value: x.id }, hlq(x.name) + (msel.value ? "" : " — " + x.mosqueName)))); };
   const draw = () => {
     filt.hidden = part !== "halaqa";
     if (tabs.childNodes.length) [...tabs.children].forEach((t, i) => t.className = "btn s" + ((i === 0) === (part === "institute") ? "" : " o"));
