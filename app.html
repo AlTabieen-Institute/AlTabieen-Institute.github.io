@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-80"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-81"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -376,7 +376,7 @@ async function studentHome(v) {
   if (!s) return v.append(empty("حسابك غير مرتبط باسم طالب بعد. راجع المعهد."));
   v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, s.name), h("span", { class: "rolechip" }, ROLES[me.role]), h("span", { style: "margin-inline-start:10px;font-weight:700" }, s.world === "institute" ? (topDocs["config/general"] || {}).centerName || DEF_CENTER : [s.mosqueName, hlq(s.halaqaName)].filter(Boolean).join(" — "))));
   const t = today(), tk = dayKey(), y = new Date(t + "T00:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
-  let tab = "d0", turn = 0;
+  let tab = "d0", turn = 0, prev = 0, group = {};
   const day = h("input", { type: "date", value: t }), month = h("select", {}, h("option", { value: "" }, "— اختر الشهر —"), ...Array.from({ length: 12 }, (_, i) => {
     const d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1 - i, 1)), m = d.getUTCMonth();
     return h("option", { value: d.toISOString().slice(0, 7) }, (m + 1) + " / " + d.getUTCFullYear());
@@ -392,17 +392,23 @@ async function studentHome(v) {
     if (!att) return;
     const mine = att.filter(r => inPeriod(+r.date.replace(/-/g, "")));
     const [kind, key] = pick(), one = kind === "d" && mine[0];
-    stats.replaceChildren(kind === "d" ? h("div", { class: "card", style: "text-align:center" }, h("b", {}, "مواظبتك: " + (one ? ST[one.status][0] : "لم تُسجَّل"))) : "", h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, ...[["present", "عدد الحضور"], ["absent", "عدد الغياب"], ["late", "عدد التأخرات"], ["excused", "متعذر"]].map(([k, l]) => {
-      const ic = h("span"); ic.innerHTML = ICON;
-      return h("div", { class: "card", style: "display:flex;gap:10px;align-items:center;margin:0" }, ic, h("div", {}, h("b", { style: "font-size:1.400rem" }, mine.filter(r => r.status === k).length), h("div", { class: "meta" }, l)));
-    })));
+    const K = [["present", "حاضر", "عدد الحضور"], ["absent", "غائب", "عدد الغياب"], ["late", "متأخر", "عدد التأخرات"], ["excused", "متعذر", "متعذر"]];
+    const counts = K.filter(([k]) => mine.some(r => r.status === k)).map(([k, l]) => mine.filter(r => r.status === k).length + " " + l).join(" - ");
+    const self = kind === "d" ? (one ? ST[one.status][0] : "لم يتم تسجيل حضورك" + (tab === "d0" ? " بعد" : "")) : counts || "لم يتم تسجيل حضورك";
+    const days = Object.keys(group).filter(d => inPeriod(+d));
+    stats.replaceChildren(h("div", { class: "card", style: "text-align:center" }, h("b", {}, "مواظبتك: " + self)),
+      h("div", { class: "meta", style: "text-align:center;margin:6px 0" }, s.world === "institute" ? "جميع طلاب المعهد" : "جميع طلاب الحلقة"),
+      h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, ...K.map(([k, , l]) => {
+        const ic = h("span"); ic.innerHTML = ICON;
+        return h("div", { class: "card", style: "display:flex;gap:10px;align-items:center;margin:0" }, ic, h("div", {}, h("b", { style: "font-size:1.4rem" }, days.reduce((n, d) => n + (group[d][k] || 0), 0)), h("div", { class: "meta" }, l)));
+      })));
   };
   const T = [["d0", "اليوم"], ["d1", "الأمس"], ["w", "هذا الأسبوع"], ["m", "هذا الشهر"], ["y", "السنة"], ["c", "تاريخ محدد"]];
   let mode = "d";
   const pick = () => {
     const iso = d => +d.replace(/-/g, "");
     if (tab === "d0") return ["d", tk];
-    if (tab === "d1") return ["d", iso(y.toISOString().slice(0, 10))];
+    if (tab === "d1") return ["d", prev || iso(y.toISOString().slice(0, 10))];
     if (tab === "w") return ["w", periodKeys(tk).week];
     if (tab === "m") return ["m", Math.floor(tk / 100)];
     if (tab === "y") return ["y", Math.floor(tk / 10000)];
@@ -421,19 +427,21 @@ async function studentHome(v) {
   const when = h("div", { style: "text-align:center;font-weight:700;color:var(--gold);margin:6px 0" });
   const draw = async () => {
     const my = ++turn;
-    when.textContent = period();
-    loadAtt();
     tabs.replaceChildren(...T.map(([k, l]) => h("button", { class: "btn s" + (tab === k ? "" : " o"), style: "flex:0 0 auto", onclick: () => { tab = k; draw(); } }, l)));
     custom.hidden = tab !== "c";
     box.replaceChildren(empty("جارٍ التحميل…"));
     let data;
     try { data = (await getDoc(doc(db, "tops", scopeOf(s)))).data() || {}; } catch (e) { if (my === turn) box.replaceChildren(empty("تعذر التحميل.")); return; }
     if (my !== turn) return;
+    group = (data.stat || {}).d || {};
+    prev = Math.max(0, ...Object.keys(group).map(Number).filter(d => d < tk && Object.values(group[d]).some(n => n > 0)));
+    when.textContent = period();
+    loadAtt();
     const [kind, key] = pick(), list = (((data.rank || {})[kind] || {})[key] || []).map(x => x.split("|")), ids = list.map(x => x[0]), names = data.rn || {};
     const score = i => list[i] && list[i][1] !== undefined ? list[i][1] + "%" : "";
     const mine = recs.filter(r => kind === "d" ? r.dayKey === key : kind === "w" ? periodKeys(r.dayKey).week === key : Math.floor(r.dayKey / (kind === "m" ? 100 : 10000)) === key);
     const avg = mine.length ? mine.reduce((n, r) => n + r.grade, 0) / mine.length : null, at = ids.indexOf(s.id);
-    const pod = (i, size, color) => ids[i] ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "display:inline-block;background:" + color + ";border-radius:14px;padding:2px 12px;font-weight:700;margin-bottom:-8px;position:relative" }, "★ " + (i + 1)), face(size, color), h("div", { style: "font-size:.8rem;margin-top:4px" }, names[ids[i]] || ""), h("b", { style: "font-size:.85rem" }, score(i))) : tab === "d0" && i < ids.length + waiting.length ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "font-weight:700" }, "★ " + (i + 1)), hour(size * .7), h("div", { style: "font-size:.75rem" }, "لم يسمّع")) : h("div", { style: "flex:1" });
+    const pod = (i, size, color) => ids[i] ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "display:inline-block;background:" + color + ";border-radius:14px;padding:2px 12px;font-weight:700;margin-bottom:-8px;position:relative" }, "★ " + (i + 1)), face(size, color), h("div", { style: "font-size:.8rem;margin-top:4px" }, names[ids[i]] || ""), h("b", { style: "font-size:.85rem" }, score(i))) : tab === "d0" ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "font-weight:700" }, "★ " + (i + 1)), hour(size * .7), h("div", { style: "font-size:.75rem" }, "لم يسمّع")) : h("div", { style: "flex:1" });
     const waiting = tab === "d0" ? Object.keys(names).filter(id => !ids.includes(id)) : [];
     const hour = size => { const x = h("div", { class: "hg", style: "font-size:" + size + "px;display:block;width:" + size + "px;margin:6px auto" }); x.innerHTML = HOURGLASS; return x; };
     const wrow = (id, i) => h("div", { class: "card", style: "display:flex;gap:10px;align-items:center" }, h("b", {}, "★ " + (i + 1)), hour(30), h("span", { class: "meta", style: "flex:1" }, "لم يسمّع"));
@@ -442,7 +450,7 @@ async function studentHome(v) {
     const all = h("button", { class: "btn s o", onclick: () => { rest.replaceChildren(...ids.slice(3).map((id, k) => row(id, k + 3))); all.remove(); } }, "عرض الكل");
     box.replaceChildren(h("div", { class: "between" }, h("b", { style: "font-size:1.15rem" }, "المتميزون"), ids.length > 5 ? all : ""),
       tab === "d0" && waiting.length ? h("div", { class: "meta", style: "text-align:center" }, "ترتيب اليوم غير نهائي، فبعض الطلاب لم يُسمَّعوا بعد.") : "",
-      ids.length ? h("div", { style: "display:flex;align-items:flex-end;background:var(--g);border-radius:18px;padding:14px 6px;margin:8px 0" }, pod(1, 70, "#9AA0A6"), pod(0, 92, "#F2B705"), pod(2, 70, "#C08457")) : empty("لا توجد متابعات في هذه الفترة."),
+      ids.length || tab === "d0" ? h("div", { style: "display:flex;align-items:flex-end;background:var(--g);border-radius:18px;padding:14px 6px;margin:8px 0" }, pod(1, 70, "#9AA0A6"), pod(0, 92, "#F2B705"), pod(2, 70, "#C08457")) : empty("لا توجد متابعات في هذه الفترة."),
       rest,
       h("div", {}, ...waiting.slice(0, 10).map((id, k) => wrow(id, ids.length + k)).filter((_, k) => ids.length + k >= 3)),
       at < 0 ? "" : h("div", { class: "card", style: "text-align:center;border:0;color:#fff;background:" + (["linear-gradient(135deg,#B8860B,#F2B705)", "linear-gradient(135deg,#6B7280,#A8B0BA)", "linear-gradient(135deg,#8A5A30,#C08457)"][at] || "linear-gradient(135deg,#023312,#0A6A2A)") + ";box-shadow:0 6px 18px rgba(0,0,0,.25)" }, h("b", { style: "font-size:1.2rem" }, "ترتيبك: " + (at + 1) + " من " + ids.length), at >= 0 && score(at) ? h("div", {}, "درجتك: " + score(at)) : "", avg === null ? "" : h("div", {}, "متوسط علامتك: " + fx(avg))));
@@ -747,7 +755,11 @@ const makeTops = (P, part) => {
   const yr = Object.keys(sum).map(id => [id, Math.round(sum[id] / months)]).sort((x, y) => y[1] - x[1]);
   const days = [...new Set(Object.values(P.q || {}).flatMap(o => Object.keys(o).map(x => parseInt(x, 10))))];
   out.rank = { d: Object.fromEntries([k.day, ...days].map(d => [d, enc(rankList(P, part, "all", "day", 500, d))])), w: { [k.week]: enc(full("week")) }, m: { [mk]: enc(month) }, y: { [year]: enc(yr) } };
-  out.rv = 5;
+  /* أعداد مواظبة المجموعة لكل يوم (أرقام فقط، دون أسماء) */
+  const stat = { [k.day]: { present: 0, absent: 0, late: 0, excused: 0 } };
+  for (const id in P.a || {}) for (const [d, v] of Object.entries(P.a[id])) { stat[d] ||= { present: 0, absent: 0, late: 0, excused: 0 }; stat[d][v]++; }
+  out.stat = { d: stat };
+  out.rv = 6;
   out.rn = { ...(P.names || {}) };
   return out;
 };
@@ -2341,7 +2353,7 @@ async function buildOwn() {
     if (id === "none") continue;
     const [p, tp] = await Promise.all([getDoc(doc(db, "points", id)), getDoc(doc(db, "tops", id))]);
     if (!(p.data() || {}).built) need.add(id);
-    else if ((tp.data() || {}).rv !== 5) await editBoard(id, () => {}); /* البيانات جاهزة، تُحدَّث القوائم فقط */
+    else if ((tp.data() || {}).rv !== 6) await editBoard(id, () => {}); /* البيانات جاهزة، تُحدَّث القوائم فقط */
   }
   if (!need.size) return;
   const [rs, as] = await Promise.all([get("follow"), get("attendance")]);
@@ -2358,7 +2370,7 @@ async function buildOwn() {
   });
 }
 async function recountPoints(force) {
-  const today = dayKey(), mark = "tb_recount7";
+  const today = dayKey(), mark = "tb_recount8";
   try { if (!force && localStorage.getItem(mark) === String(today)) return; } catch (e) {}
   const from = sinceKey(), iso = String(from).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3");
   const [rs, as, ss, ps] = await Promise.all([getDocs(query(collection(db, "follow"), where("dayKey", ">=", from))), getDocs(query(collection(db, "attendance"), where("date", ">=", iso))), getDocs(collection(db, "students")), getDocs(collection(db, "points"))]);
@@ -2390,7 +2402,7 @@ async function recountPoints(force) {
   try { localStorage.setItem(mark, String(today)); } catch (e) {}
 }
 onAuthStateChanged(auth, async u => {
-  if (!u) { localStorage.removeItem("tb_in"); location.replace("login.html"); return; }
+  if (!u) { if (localStorage.getItem("tb_in")) localStorage.setItem("tb_why", "أنهى نظام الدخول الجلسة."); localStorage.removeItem("tb_in"); location.replace("login.html"); return; }
   try {
     const tick = syncClock(); /* يعمل مع قراءة الحساب في الوقت نفسه */
     const s = await getDoc(doc(db, "users", u.uid));
@@ -2407,9 +2419,9 @@ onAuthStateChanged(auth, async u => {
     if (!mgr()) setTimeout(() => buildOwn().catch(e => console.warn("build", e)), 5000);
     if (mgr()) setTimeout(() => recountPoints().catch(e => console.warn("recount", e)), 20000); /* لا يزاحم تحميل الشاشات */
   } catch (e) {
-    if (e.code !== "unavailable") return void await signOut(auth);
-    /* انقطاع الاتصال لا يُخرج المستخدم من حسابه */
-    $("bootMsg").replaceChildren("تعذر الاتصال. ", h("button", { class: "btn s", onclick: () => location.reload() }, "إعادة المحاولة"));
+    console.warn(e); /* لا يُخرَج المستخدم من حسابه بسبب خطأ في التحميل */
+    if (!$("bootMsg")) return;
+    $("bootMsg").replaceChildren("تعذر التحميل (" + (e.code || e.message) + "). ", h("button", { class: "btn s", onclick: () => location.reload() }, "إعادة المحاولة"));
   }
 });
 </script>
