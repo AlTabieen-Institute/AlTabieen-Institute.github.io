@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-89"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-90"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -210,6 +210,10 @@ details.acc{margin-bottom:10px}details.acc>summary{display:block;list-style:none
 .sh-tabs .btn{border:1.5px solid var(--line);border-radius:12px}
 .sh-tabs .btn.o{color:var(--ink)}
 .sh-green{background:linear-gradient(160deg,var(--g),var(--g-d));color:#fff;border-radius:18px;padding:14px 10px;margin:8px 0}
+.sh-att{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.sh-att span{border-radius:10px;padding:6px 4px;text-align:center;font-size:.86rem;font-weight:700;white-space:nowrap}
+.card.sh-row{padding:11px 10px}
+.card.sh-row>b{font-size:.92rem;min-width:0}
 .sh-mine{margin:8px 18px;padding:8px 8px;line-height:1.35}
 .sh-mine .sh-kpi b{font-size:1rem}
 .sh-mine .sh-kpi small{font-size:.7rem}
@@ -413,13 +417,16 @@ async function studentHome(v) {
     const mine = att.filter(r => inPeriod(+r.date.replace(/-/g, "")));
     const [kind, key] = pick(), one = kind === "d" && mine[0];
     const K = [["present", "حاضر", "عدد الحضور"], ["absent", "غائب", "عدد الغياب"], ["late", "متأخر", "عدد التأخرات"], ["excused", "متعذر", "متعذر"]];
-    const days_ = n => n === 2 ? "يومان" : n + (n >= 3 && n <= 10 ? " أيام" : " يوم");
-    const counts = [["present", "حاضر"], ["absent", "غياب"], ["late", "تأخر"], ["excused", "متعذر"]].map(([k, l]) => [mine.filter(r => r.status === k).length, l]).filter(([n]) => n).map(([n, l]) => days_(n) + " " + l).join("، ");
-    const self = kind === "d" ? (one ? ST[one.status][0] : "لم يتم تسجيل حضورك" + (tab === "d0" ? " بعد" : "")) : counts || "لم يتم تسجيل حضورك";
+    const self = kind === "d" ? (one ? ST[one.status][0] : "لم يتم تسجيل حضورك" + (tab === "d0" ? " بعد" : "")) : "";
     const days = Object.keys(group).filter(d => inPeriod(+d));
     const LOOK = { present: ["✓", "#1E7A47", "#E5EFE7"], absent: ["✕", "#A93229", "#FAEAE7"], late: ["◷", "#AC7B0A", "#F6ECD3"], excused: ["!", "#566C80", "#E6ECF2"] };
     const icon = k => { const [ch, c, bg] = LOOK[k] || ["–", "#58655D", "#EDEBE0"]; return h("span", { class: "sh-ic", style: "color:" + c + ";background:" + bg, "aria-hidden": "true" }, ch); };
-    stats.replaceChildren(h("div", { class: "card sh-row" }, icon(one && one.status), h("b", {}, (kind === "d" && tab === "d0" ? "مواظبتك اليوم: " : "مواظبتك: ") + self)),
+    stats.replaceChildren(kind === "d"
+      ? h("div", { class: "card sh-row" }, icon(one && one.status), h("b", {}, (tab === "d0" ? "مواظبتك اليوم: " : "مواظبتك: ") + self))
+      : h("div", { class: "card", style: "padding:12px" }, h("b", {}, "مواظبتك:"), h("div", { class: "sh-att" }, ...[["present", "حاضر"], ["absent", "غياب"], ["late", "تأخر"], ["excused", "متعذر"]].map(([k, l]) => {
+          const n = mine.filter(r => r.status === k).length;
+          return h("span", { style: "color:" + LOOK[k][1] + ";background:" + LOOK[k][2] }, n + (n >= 3 && n <= 10 ? " أيام " : " يوم ") + l);
+        }))),
       h("div", { class: "meta", style: "text-align:center;margin:6px 0" }, s.world === "institute" ? "جميع طلاب المعهد" : "جميع طلاب الحلقة"),
       h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, ...K.map(([k, , l]) =>
         h("div", { class: "card sh-row", style: "margin:0" }, icon(k), h("b", {}, l + ": " + days.reduce((n, d) => n + (group[d][k] || 0), 0))))));
