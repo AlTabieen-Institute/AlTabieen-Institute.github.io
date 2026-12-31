@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-73"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-74"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -258,7 +258,7 @@ const app = initializeApp({
 });
 const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب / ولي أمر" };
+const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
 const TITLES = { repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المعهد", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
@@ -374,9 +374,24 @@ async function studentHome(v) {
   v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, s.name), h("span", { class: "rolechip" }, ROLES[me.role])));
   const t = today(), tk = dayKey(), y = new Date(t + "T00:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
   let tab = "d0", turn = 0;
-  const day = h("input", { type: "date", value: t }), month = h("input", { type: "month", value: t.slice(0, 7) });
+  const day = h("input", { type: "date", value: t }), month = h("select", {}, h("option", { value: "" }, "— اختر الشهر —"), ...Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1 - i, 1)), m = d.getUTCMonth();
+    return h("option", { value: d.toISOString().slice(0, 7) }, GM[m] + " " + (m + 1) + " - " + d.getUTCFullYear());
+  }));
   const custom = h("div", { class: "card" }, h("label", {}, "يوم محدد", day), h("label", {}, "أو شهر محدد", month));
-  const tabs = h("div", { style: "display:flex;gap:6px;overflow-x:auto;padding:4px 0" }), box = h("div");
+  const tabs = h("div", { style: "display:flex;gap:6px;overflow-x:auto;padding:4px 0" }), box = h("div"), stats = h("div");
+  let att = null;
+  getDocs(query(collection(db, "attendance"), where("studentId", "==", s.id))).then(r => { att = r.docs.map(d => d.data()); drawStats(); }).catch(() => stats.replaceChildren(empty("تعذر تحميل الإحصاءات.")));
+  const inPeriod = dk => { const [kind, key] = pick(); return kind === "d" ? dk === key : kind === "w" ? periodKeys(dk).week === key : Math.floor(dk / (kind === "m" ? 100 : 10000)) === key; };
+  const ICON = '<svg viewBox="0 0 24 24" width="34" height="34" fill="var(--g)"><circle cx="10" cy="7" r="4"/><path d="M2 21c0-5 3.5-7 8-7 1 0 2 .1 2.8.4A6 6 0 0 0 12 21z"/><circle cx="17.5" cy="17.5" r="5"/><path d="M15.2 17.6l1.6 1.6 3-3" fill="none" stroke="#fff" stroke-width="1.6"/></svg>';
+  const drawStats = () => {
+    if (!att) return;
+    const mine = att.filter(r => inPeriod(+r.date.replace(/-/g, "")));
+    stats.replaceChildren(h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, ...[["present", "عدد الحضور"], ["absent", "عدد الغياب"], ["late", "عدد التأخرات"], ["excused", "متعذر"]].map(([k, l]) => {
+      const ic = h("span"); ic.innerHTML = ICON;
+      return h("div", { class: "card", style: "display:flex;gap:10px;align-items:center;margin:0" }, ic, h("div", {}, h("b", { style: "font-size:1.400rem" }, mine.filter(r => r.status === k).length), h("div", { class: "meta" }, l)));
+    })));
+  };
   const T = [["d0", "اليوم"], ["d1", "الأمس"], ["w", "هذا الأسبوع"], ["m", "هذا الشهر"], ["y", "السنة"], ["c", "تاريخ محدد"]];
   let mode = "d";
   const pick = () => {
@@ -402,6 +417,7 @@ async function studentHome(v) {
   const draw = async () => {
     const my = ++turn;
     when.textContent = period();
+    drawStats();
     tabs.replaceChildren(...T.map(([k, l]) => h("button", { class: "btn s" + (tab === k ? "" : " o"), style: "flex:0 0 auto", onclick: () => { tab = k; draw(); } }, l)));
     custom.hidden = tab !== "c";
     box.replaceChildren(empty("جارٍ التحميل…"));
@@ -422,8 +438,13 @@ async function studentHome(v) {
       at < 0 ? "" : h("div", { class: "card", style: "text-align:center;border:0;color:#fff;background:" + (["linear-gradient(135deg,#B8860B,#F2B705)", "linear-gradient(135deg,#6B7280,#A8B0BA)", "linear-gradient(135deg,#8A5A30,#C08457)"][at] || "linear-gradient(135deg,#023312,#0A6A2A)") + ";box-shadow:0 6px 18px rgba(0,0,0,.25)" }, h("b", { style: "font-size:1.2rem" }, "ترتيبك: " + (at + 1) + " من " + ids.length), at >= 0 && score(at) ? h("div", {}, "درجتك: " + score(at)) : "", avg === null ? "" : h("div", {}, "متوسط علامتك: " + fx(avg))));
   };
   day.onchange = () => { mode = "d"; draw(); }; month.onchange = () => { mode = "m"; draw(); };
-  v.append(tabs, custom, when, box, h("div", { class: "sec" }, h("h3", {}, "آخر إنجازاتك")),
-    ...(recs.length ? recs.slice(0, 5).map(r => h("div", { class: "card", style: "background:" + { hifz: "#E6F1E3", rabt: "#E3EEF7", muraja: "#FBF0D9" }[r.type] + ";color:#16261b;border:0;border-right:7px solid " + { hifz: "#2E7D32", rabt: "#1F7BC4", muraja: "#C68A0A" }[r.type] }, h("b", {}, FT[r.type] + ": " + rng(r)), h("div", {}, "العلامة: " + grTxt(r.grade)), h("div", { class: "meta" }, dayName(isoOf(r.dayKey)) + " " + gDate(isoOf(r.dayKey))))) : [empty("القائمة فارغة")]));
+  const done = r => h("div", { class: "card", style: "background:" + { hifz: "#E6F1E3", rabt: "#E3EEF7", muraja: "#FBF0D9" }[r.type] + ";color:#16261b;border:0;border-right:7px solid " + { hifz: "#2E7D32", rabt: "#1F7BC4", muraja: "#C68A0A" }[r.type] }, h("b", {}, FT[r.type] + ": " + rng(r)), h("div", {}, "العلامة: " + grTxt(r.grade)), h("div", { class: "meta" }, dayName(isoOf(r.dayKey)) + " " + gDate(isoOf(r.dayKey))));
+  const list = h("div", {}, ...(recs.length ? [done(recs[0])] : [empty("القائمة فارغة")]));
+  let open = false;
+  const more = h("button", { class: "btn s o", onclick: () => { open = !open; more.textContent = open ? "إخفاء" : "جميع إنجازاتك"; list.replaceChildren(...recs.slice(0, open ? recs.length : 1).map(done)); } }, "جميع إنجازاتك");
+  const title = (t, b) => h("div", { class: "between", style: "margin:14px 0 8px" }, h("b", { style: "font-size:1.150rem;color:var(--g)" }, t), b);
+  v.append(tabs, custom, when, box, title("آخر إنجازاتك", recs.length > 1 ? more : ""), list,
+    title("أرقام وإحصاءات", h("button", { class: "btn s o", onclick: () => go("services", "repAtt") }, "عرض المزيد")), stats);
   draw();
 }
 function viewHome(v) {

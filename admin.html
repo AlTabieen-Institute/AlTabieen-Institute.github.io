@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-73"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-74"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -252,7 +252,7 @@ const app = initializeApp({
 });
 const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", institute: "مشرف معهد", halaqa: "مشرف حلقة", student: "طالب / ولي أمر" };
+const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", institute: "مشرف معهد", halaqa: "مشرف حلقة", student: "طالب" };
 let me = null, sites = [{ id: "institute", name: "معهد التابعين" }];
 const SITE = new URLSearchParams(location.search).get("site"); /* institute أو halaqa */
 const inSite = d => !SITE || d.role === SITE || (d.role === "supervisor" && (d.scope || []).some(i => (i === "institute") === (SITE === "institute")));
