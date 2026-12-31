@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-75"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-77"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -365,14 +365,14 @@ async function studentHome(v) {
   const wait = empty("جارٍ التحميل…"); v.append(wait);
   let s, recs = [];
   try {
-    const [studs] = await Promise.all([loadStudents(), loadPaths()]);
+    const [studs] = await Promise.all([loadStudents(), loadPaths(), fetchTop("config", "general").catch(() => {})]);
     s = studs[0];
     if (s) recs = (await getDocs(fq(s.id, s))).docs.map(d => d.data()).sort(newer);
   } catch (e) { wait.textContent = "تعذر التحميل."; return; }
   if (!wait.isConnected) return;
   wait.remove();
   if (!s) return v.append(empty("حسابك غير مرتبط باسم طالب بعد. راجع المعهد."));
-  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, s.name), h("span", { class: "rolechip" }, ROLES[me.role])));
+  v.append(h("div", { class: "hero" }, h("div", { class: "kicker" }, "السلام عليكم"), h("h2", {}, s.name), h("span", { class: "rolechip" }, ROLES[me.role] + " · " + (s.world === "institute" ? (topDocs["config/general"] || {}).centerName || DEF_CENTER : [s.mosqueName, s.halaqaName].filter(Boolean).join(" — ")))));
   const t = today(), tk = dayKey(), y = new Date(t + "T00:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
   let tab = "d0", turn = 0;
   const day = h("input", { type: "date", value: t }), month = h("select", {}, h("option", { value: "" }, "— اختر الشهر —"), ...Array.from({ length: 12 }, (_, i) => {
@@ -431,10 +431,10 @@ async function studentHome(v) {
     const score = i => list[i] && list[i][1] !== undefined ? list[i][1] + "%" : "";
     const mine = recs.filter(r => kind === "d" ? r.dayKey === key : kind === "w" ? periodKeys(r.dayKey).week === key : Math.floor(r.dayKey / (kind === "m" ? 100 : 10000)) === key);
     const avg = mine.length ? mine.reduce((n, r) => n + r.grade, 0) / mine.length : null, at = ids.indexOf(s.id);
-    const pod = (i, size, color) => ids[i] ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "display:inline-block;background:" + color + ";border-radius:14px;padding:2px 12px;font-weight:700;margin-bottom:-8px;position:relative" }, "★ " + (i + 1)), face(size, color), h("div", { style: "font-size:.8rem;margin-top:4px" }, names[ids[i]] || ""), h("b", { style: "font-size:.85rem" }, score(i))) : tab === "d0" && i < ids.length + waiting.length ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "font-weight:700" }, "★ " + (i + 1)), hour(size * .7), h("div", { style: "font-size:.75rem" }, "بانتظار التسميع")) : h("div", { style: "flex:1" });
+    const pod = (i, size, color) => ids[i] ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "display:inline-block;background:" + color + ";border-radius:14px;padding:2px 12px;font-weight:700;margin-bottom:-8px;position:relative" }, "★ " + (i + 1)), face(size, color), h("div", { style: "font-size:.8rem;margin-top:4px" }, names[ids[i]] || ""), h("b", { style: "font-size:.85rem" }, score(i))) : tab === "d0" && i < ids.length + waiting.length ? h("div", { style: "flex:1;text-align:center;color:#fff" }, h("div", { style: "font-weight:700" }, "★ " + (i + 1)), hour(size * .7), h("div", { style: "font-size:.75rem" }, "لم يسمّع")) : h("div", { style: "flex:1" });
     const waiting = tab === "d0" ? Object.keys(names).filter(id => !ids.includes(id)) : [];
     const hour = size => { const x = h("div", { class: "hg", style: "font-size:" + size + "px;display:block;width:" + size + "px;margin:6px auto" }); x.innerHTML = HOURGLASS; return x; };
-    const wrow = (id, i) => h("div", { class: "card", style: "display:flex;gap:10px;align-items:center" + (id === s.id ? ";border:2px solid var(--gold)" : "") }, h("b", {}, "★ " + (i + 1)), hour(30), h("span", { style: "flex:1" }, names[id] || ""), h("span", { class: "meta" }, "بانتظار التسميع"));
+    const wrow = (id, i) => h("div", { class: "card", style: "display:flex;gap:10px;align-items:center" }, h("b", {}, "★ " + (i + 1)), hour(30), h("span", { class: "meta", style: "flex:1" }, "لم يسمّع"));
     const row = (id, i) => h("div", { class: "card", style: "display:flex;gap:10px;align-items:center" + (id === s.id ? ";border:2px solid var(--gold)" : "") }, h("b", {}, "★ " + (i + 1)), h("div", { style: "width:38px;height:38px" }, face(38, "#ddd")), h("span", { style: "flex:1" }, names[id] || ""), h("b", {}, score(i)));
     const rest = h("div", {}, ...ids.slice(3, 5).map((id, k) => row(id, k + 3)));
     const all = h("button", { class: "btn s o", onclick: () => { rest.replaceChildren(...ids.slice(3).map((id, k) => row(id, k + 3))); all.remove(); } }, "عرض الكل");
