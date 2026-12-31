@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-94"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-98"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -214,6 +214,9 @@ details.acc{margin-bottom:10px}details.acc>summary{display:block;list-style:none
 .who .place{flex:1 1 150px;min-width:0;font-weight:600;font-size:.92rem;line-height:1.6;overflow-wrap:anywhere}
 .hero h2{overflow-wrap:anywhere}
 .sh-now{border:2px solid var(--gold)}
+.sh-tap{cursor:pointer;position:relative;padding-inline-end:34px}
+.sh-tap::after{content:"‹";position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);font-size:1.7rem;color:var(--gold)}
+.sh-tap:active{transform:scale(.98)}
 .sh-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .sh-line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9rem}
 .sh-line>span{min-width:0;overflow-wrap:anywhere}
@@ -294,7 +297,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المعهد", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { place: "التفاصيل", repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المعهد", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -385,7 +388,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = tab === "home" && !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, setCc: viewSetCc, lists: viewLists, instName: viewInstName, center: viewCenter, backup: viewBackup, reports: viewReports, repPdf: viewRepPdf, repLog: viewRepLog, repCurve: viewRepCurve, repAtt: viewRepAtt, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
+  if (sub) ({ place: viewPlace, students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, setCc: viewSetCc, lists: viewLists, instName: viewInstName, center: viewCenter, backup: viewBackup, reports: viewReports, repPdf: viewRepPdf, repLog: viewRepLog, repCurve: viewRepCurve, repAtt: viewRepAtt, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => history.back();
@@ -538,7 +541,7 @@ async function myPlace() {
 /* رئيسية العاملين: ترتيب يناسب كل دور */
 const openFol = k => { folTab = k; go("services", "follow"); };
 const hbtn = (label, fn, alt) => h("button", { class: "btn s" + (alt ? " o" : ""), onclick: fn }, label);
-const hcard = (title, state, btns, mark) => h("div", { class: "card" + (mark === "now" ? " sh-now" : "") }, h("b", {}, (mark === "done" ? "✓ " : "") + title), state || "", btns && btns.length ? h("div", { class: "sh-btns" }, ...btns) : "");
+const hcard = (title, state, btns, mark, tap) => h("div", { class: "card" + (mark === "now" ? " sh-now" : "") + (tap ? " sh-tap" : ""), ...(tap ? { onclick: tap, role: "button", tabindex: "0", onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(); } } } : {}) }, h("b", {}, (mark === "done" ? "✓ " : "") + title), state || "", btns && btns.length ? h("div", { class: "sh-btns" }, ...btns) : "");
 const note = t => h("div", { class: "meta" }, t);
 const chips = list => h("div", { class: "sh-att" }, ...[["present", "حاضر", "ok"], ["absent", "غائب", "err"], ["late", "متأخر", "wa"], ["excused", "متعذر", "ex"]].map(([k, l, c]) => h("span", { style: "background:var(--g-xs);color:var(--" + c + ")" }, l + ": " + list.filter(a => a.status === k).length)));
 async function homeData() {
@@ -557,11 +560,11 @@ function teacherHome(box, D, pending, sel) {
   const s1 = studs.length > 0 && att.length >= studs.length, s2 = s1 && done >= here.length;
   box.replaceChildren(
     ids.length > 1 ? h("div", { class: "sh-btns" }, ...ids.map(i => hbtn(hlq((D.studs.find(s => (s.halaqaId || "") === i) || {}).halaqaName) || "حلقة", () => teacherHome(box, D, pending, i), i !== sel))) : "",
-    hcard("تسجيل الحضور", att.length ? h("div", {}, note("سُجل " + att.length + " من " + studs.length), chips(att)) : note("لم يُسجل بعد"), [hbtn(s1 ? "تعديل الحضور" : att.length ? "أكمل التسجيل" : "سجّل الآن", () => go("services", "attendance"), s1)], s1 ? "done" : "now"),
-    hcard("المتابعة", note(here.length ? "سمّع " + done + " من " + here.length : "تبدأ بعد تسجيل الحضور"), [hbtn("أكمل المتابعة", () => openFol("f"), !s1 || s2)], s2 && here.length ? "done" : s1 ? "now" : ""),
-    hcard("الطلاب", note("عدد الطلاب: " + studs.length + (pending ? " — طلبات إضافة بانتظار الموافقة: " + pending : "")), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]),
+    hcard("تسجيل الحضور", att.length ? h("div", {}, note("سُجل " + att.length + " من " + studs.length), chips(att)) : note("لم يُسجل بعد"), null, s1 ? "done" : "now", () => go("services", "attendance")),
+    hcard("المتابعة", note(here.length ? "سمّع " + done + " من " + here.length : "تبدأ بعد تسجيل الحضور"), null, s2 && here.length ? "done" : s1 ? "now" : "", () => openFol("f")),
     hcard("الإنجاز الجماعي واللقاء التربوي", "", [hbtn("الإنجاز الجماعي", () => openFol("g"), true), hbtn("اللقاء التربوي", () => openFol("a"), true)]),
-    hcard("المتميزون", "", [hbtn("عرض المتميزين", () => go("services", "top"), true)]));
+    hcard("المتميزون", "", [hbtn("عرض المتميزين", () => go("services", "top"), true)]),
+    hcard("الطلاب", note("عدد الطلاب: " + studs.length + (pending ? " — طلبات إضافة بانتظار الموافقة: " + pending : "")), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]));
 }
 async function staffHome(box) {
   box.replaceChildren(empty("جارٍ التحميل…"));
@@ -583,8 +586,8 @@ async function staffHome(box) {
     const stats = hcard("حضور اليوم", chips(D.att));
     const top = hcard("المتميزون", "", [hbtn("عرض المتميزين", () => go("services", "top"), true)]);
     if (!mgr()) return box.replaceChildren(hcard("الحلقات", rows.length ? h("div", {}, ...hRows(rows)) : note("لا يوجد طلاب بعد"), [hbtn("المواظبة", () => go("services", "attendance"), true)]), asks, stats,
-      hcard("الطلاب", note("عدد الطلاب: " + D.studs.length), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]), top);
-    const places = [...ms, { id: "institute", name: "المعهد" }].map(m => { const all = D.studs.filter(s => s.siteId === m.id); return line(m.name, all.length ? "حضر " + D.att.filter(a => a.siteId === m.id && (a.status === "present" || a.status === "late")).length + " من " + all.length : "لا طلاب"); });
+      top, hcard("الطلاب", note("عدد الطلاب: " + D.studs.length), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]));
+    const places = [{ id: "institute", name: "المعهد" }, ...ms].map(m => { const all = D.studs.filter(s => s.siteId === m.id); return tapable(line(m.name + " ‹", all.length ? "حضر " + D.att.filter(a => a.siteId === m.id && (a.status === "present" || a.status === "late")).length + " من " + all.length : "لا طلاب"), () => go("home", "place", { id: m.id, name: m.name })); });
     const late = rows.filter(r => r.n < r.t);
     box.replaceChildren(...(me.role === "admin" ? [asks] : []),
       hcard("المساجد والمعهد اليوم", h("div", {}, ...places)), stats,
@@ -595,6 +598,63 @@ async function staffHome(box) {
     console.warn(e);
     box.replaceChildren(empty("تعذر التحميل (" + (e.code || e.message) + ")"), hbtn("إعادة المحاولة", () => staffHome(box)));
   }
+}
+/* صفحة المسجد أو المعهد للمدير والأدمن */
+let topPick = "", placeTab = 0;
+const tapable = (el, fn) => { el.onclick = fn; el.onkeydown = e => { if (e.key === "Enter") fn(); }; el.tabIndex = 0; el.setAttribute("role", "button"); el.style.cursor = "pointer"; return el; };
+async function viewPlace(v) {
+  const p = arg;
+  if (!mgr() || !p) return v.append(empty("غير متاح."));
+  $("title").textContent = p.name;
+  const day = n => { const d = new Date(today() + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  const PER = [["اليوم", 0, 0], ["الأمس", 1, 1], ["آخر 7 أيام", 6, 0], ["آخر 30 يومًا", 29, 0]];
+  const tabs = h("div", { class: "sh-tabs", style: "display:flex;gap:8px;overflow-x:auto;padding:4px 0" }), box = h("div");
+  v.append(tabs, box);
+  const draw = async () => {
+    const mine = placeTab, [label, a, b] = PER[mine];
+    tabs.replaceChildren(...PER.map(([l], i) => h("button", { class: "btn s" + (i === mine ? "" : " o"), onclick: () => { placeTab = i; draw(); } }, l)));
+    box.replaceChildren(empty("جارٍ التحميل…"));
+    const from = day(a), to = day(b), all = async (...q) => (await getDocs(query(...q))).docs.map(d => ({ id: d.id, ...d.data() }));
+    let studs, att, fol, hs;
+    try {
+      [studs, att, fol, hs] = await Promise.all([
+        all(collection(db, "students"), where("siteId", "==", p.id)),
+        all(collection(db, "attendance"), where("date", ">=", from), where("date", "<=", to)),
+        all(collection(db, "follow"), where("dayKey", ">=", +from.replace(/-/g, "")), where("dayKey", "<=", +to.replace(/-/g, ""))),
+        p.id === "institute" ? [] : all(collection(db, "halaqat"), where("mosqueId", "==", p.id))]);
+    } catch (e) { console.warn(e); return box.replaceChildren(empty("تعذر التحميل (" + (e.code || e.message) + ")"), h("button", { class: "btn s", onclick: draw }, "إعادة المحاولة")); }
+    if (mine !== placeTab) return;
+    studs = studs.filter(s => !s.suspended);
+    const ids = new Set(studs.map(s => s.id));
+    att = att.filter(x => ids.has(x.studentId));
+    const heard = new Set(fol.filter(x => ids.has(x.studentId)).map(x => x.studentId));
+    const groups = (p.id === "institute" ? [{ name: "طلاب المعهد", list: studs }] : hs.filter(x => !x.suspended).map(x => ({ name: hlq(x.name), teacher: x.teacherName, list: studs.filter(s => s.halaqaId === x.id) })))
+      .map(g => { const set = new Set(g.list.map(s => s.id)), at = att.filter(x => set.has(x.studentId)); return { ...g, at, here: at.filter(x => x.status === "present" || x.status === "late").length, heard: g.list.filter(s => heard.has(s.id)).length }; })
+      .sort((x, y) => (x.at.length > 0) - (y.at.length > 0));
+    const gCard = g => {
+      const list = h("div"); list.hidden = true;
+      list.append(...g.list.map(s => {
+        const r = g.at.filter(x => x.studentId === s.id), n = k => r.filter(x => x.status === k).length;
+        const st = a === b ? (r[0] ? ST[r[0].status][0] : "لم يُسجل") : "حضر " + (n("present") + n("late")) + "، غاب " + n("absent");
+        return h("div", { class: "sh-line" }, h("span", {}, s.name), h("b", {}, st + (heard.has(s.id) ? " · سمّع" : "")));
+      }));
+      const head = tapable(h("div", {}, h("b", { style: g.at.length ? "" : "color:var(--err)" }, g.name), g.teacher ? note("المشرف: " + g.teacher) : "",
+        note(g.at.length ? "حضر " + g.here + " من " + g.list.length + " — سمّع " + g.heard : "لم يُسجل الحضور — عدد الطلاب: " + g.list.length)), () => { list.hidden = !list.hidden; });
+      return h("div", { class: "card" }, head, list);
+    };
+    const absent = studs.map(s => ({ s, n: att.filter(x => x.studentId === s.id && x.status === "absent").length })).filter(x => x.n).sort((x, y) => y.n - x.n);
+    const aRows = absent.map(({ s, n }) => h("div", { class: "sh-line", style: "align-items:center" },
+      h("span", {}, s.name + (a === b ? "" : " (" + n + ")"), note(s.guardian ? "ولي الأمر: " + s.guardian : "")),
+      s.gphone ? h("a", { class: "btn s o", style: "flex:none", href: "tel:" + String(s.gphone).replace(/[^\d+]/g, "") }, "اتصال") : note("لا رقم")));
+    const open = (sub, ar) => () => { world = p.id === "institute" ? "institute" : "halaqa"; go("services", sub, ar); };
+    box.replaceChildren(
+      hcard("ملخص: " + label, h("div", {}, note("عدد الطلاب: " + studs.length), chips(att))),
+      h("div", {}, ...(groups.length ? groups.map(gCard) : [empty("لا توجد حلقات.")])),
+      hcard(a === b ? "الغائبون" : "الغائبون (عدد مرات الغياب)", absent.length ? h("div", {}, ...aRows) : note("لا يوجد غياب مسجل")),
+      hcard("المتميزون", "", [hbtn("متميزو " + p.name, () => { topPick = p.id; open("top")(); })]),
+      hcard("إجراءات", "", [hbtn("إضافة طالب", open("students", { add: true })), hbtn("عرض الطلاب", open("students"), true), hbtn("التقارير", open("reports"), true)]));
+  };
+  await draw();
 }
 function viewHome(v) {
   if (me.role === "student") return studentHome(v);
@@ -2458,6 +2518,7 @@ async function viewTop(v) {
   const ms = [...new Map(hs.map(x => [x.mosqueId, x.mosqueName])).entries()];
   const all = me.role !== "student"; /* الجمع بين الحلقات يحتاج قراءة النقاط */
   msel.append(...(ms.length > 1 ? [h("option", { value: "" }, "كل الجوامع")] : []), ...ms.map(([id, n]) => h("option", { value: id }, n)));
+  if (topPick) { if (topPick === "institute") part = "institute"; else { part = "halaqa"; msel.value = topPick; } topPick = ""; }
   const inMosque = () => hs.filter(x => !msel.value || x.mosqueId === msel.value);
   const fillH = () => { const l = inMosque(); hsel.replaceChildren(...(all && l.length > 1 ? [h("option", { value: "" }, "كل الحلقات")] : []), ...l.map(x => h("option", { value: x.id }, hlq(x.name) + (msel.value ? "" : " — " + x.mosqueName)))); };
   const draw = () => {
