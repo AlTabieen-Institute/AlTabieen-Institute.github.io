@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-84"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2026.12.31-85"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -210,6 +210,7 @@ details.acc{margin-bottom:10px}details.acc>summary{display:block;list-style:none
 .sh-tabs .btn{border:1.5px solid var(--line);border-radius:12px}
 .sh-tabs .btn.o{color:var(--ink)}
 .sh-green{background:linear-gradient(160deg,var(--g),var(--g-d));color:#fff;border-radius:18px;padding:14px 10px;margin:8px 0}
+.sh-mine{margin:12px 18px}
 .sh-kpi{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center}
 .sh-kpi>div+div{border-inline-start:1px solid rgba(255,255,255,.18)}
 .sh-kpi small{display:block;color:#cfe0d3;font-size:.76rem}
@@ -473,16 +474,17 @@ async function studentHome(v) {
     const gap = at < 0 ? "لا يوجد لك ترتيب في هذه الفترة" : at === 0 ? "أنت في المركز الأول" : my_ !== null && above !== null ? "يفصلك " + fx(above - my_) + "% عن المركز " + nth(at - 1) : "";
     const kpi = (label, value, sub) => h("div", {}, h("small", {}, label), h("b", {}, value), h("small", {}, sub));
     const bar = h("i"); bar.style.width = Math.min(100, my_ || 0) + "%";
-    const rankCard = h("div", { class: "sh-green" }, h("div", { class: "sh-kpi" },
+    const rankCard = h("div", { class: "sh-green sh-mine" }, h("div", { class: "sh-kpi" },
         kpi("★ مركزك", at < 0 ? "—" : nth(at), at < 0 ? "" : "من " + ids.length),
         kpi("نسبتك الكلية", my_ === null ? "—" : my_ + "%", "من 100%"),
         kpi("متوسط تسميعك", avg === null ? "—" : avg.toFixed(1) + " / 10", avg === null ? "" : GR[Math.round(avg)])),
       h("div", { class: "sh-bar" }, bar), h("div", { style: "text-align:center;font-size:.82rem;color:#cfe0d3" }, gap));
-    box.replaceChildren(rankCard, h("div", { class: "between" }, h("b", { style: "font-size:1.15rem;color:var(--g)" }, "المتميزون"), ids.length > 5 ? all : ""),
+    box.replaceChildren(h("div", { class: "between" }, h("b", { style: "font-size:1.15rem;color:var(--g)" }, "المتميزون"), ids.length > 5 ? all : ""),
       tab === "d0" && waiting.length ? h("div", { class: "meta", style: "text-align:center" }, "ترتيب اليوم غير نهائي، فبعض الطلاب لم يُسمَّعوا بعد.") : "",
       ids.length || tab === "d0" ? h("div", { class: "sh-green", style: "display:flex;align-items:flex-end" }, pod(1, 62, "#9AA0A6"), pod(0, 80, "#F2B705"), pod(2, 62, "#C08457")) : empty("لا توجد متابعات في هذه الفترة."),
       rest,
-      h("div", {}, ...waiting.slice(0, 10).map((id, k) => wrow(id, ids.length + k)).filter((_, k) => ids.length + k >= 3)));
+      h("div", {}, ...waiting.slice(0, 10).map((id, k) => wrow(id, ids.length + k)).filter((_, k) => ids.length + k >= 3)),
+      rankCard);
   };
   day.onchange = () => { mode = "d"; draw(); }; month.onchange = () => { mode = "m"; draw(); };
   const done = r => h("div", { class: "card sh-done" }, h("b", {}, FT[r.type] + ": " + rng(r)), h("div", {}, h("span", { class: "sh-grade" }, "العلامة: " + grTxt(r.grade))), h("div", { class: "meta" }, dayName(isoOf(r.dayKey)) + " " + gDate(isoOf(r.dayKey))));
