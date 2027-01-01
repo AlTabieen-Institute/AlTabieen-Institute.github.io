@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2026.12.31-98"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-105"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -297,7 +297,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { place: "التفاصيل", repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المعهد", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { sched: "أوقات الدوام", place: "التفاصيل", repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المعهد", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -388,7 +388,7 @@ function render() {
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
   $("back").hidden = tab === "home" && !sub;
   scrollTo(0, 0); badge();
-  if (sub) ({ place: viewPlace, students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, setCc: viewSetCc, lists: viewLists, instName: viewInstName, center: viewCenter, backup: viewBackup, reports: viewReports, repPdf: viewRepPdf, repLog: viewRepLog, repCurve: viewRepCurve, repAtt: viewRepAtt, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
+  if (sub) ({ sched: viewSched, place: viewPlace, students: viewStudents, attendance: viewAttendance, halaqat: viewHalaqat, manage: viewManage, path: viewPath, rank: viewRank, setInst: viewSetInst, setHal: viewSetHal, setGen: viewSetGen, setPass: viewSetPass, setCc: viewSetCc, lists: viewLists, instName: viewInstName, center: viewCenter, backup: viewBackup, reports: viewReports, repPdf: viewRepPdf, repLog: viewRepLog, repCurve: viewRepCurve, repAtt: viewRepAtt, follow: viewFollow, accounts: viewAccounts, top: viewTop })[sub](v);
   else ({ home: viewHome, services: viewServices, alerts: viewAlerts, settings: viewSettings })[tab](v);
 }
 $("back").onclick = () => history.back();
@@ -558,7 +558,9 @@ function teacherHome(box, D, pending, sel) {
   const here = att.filter(a => a.status === "present" || a.status === "late"), heard = new Set(D.fol.map(r => r.studentId));
   const done = here.filter(a => heard.has(a.studentId)).length;
   const s1 = studs.length > 0 && att.length >= studs.length, s2 = s1 && done >= here.length;
+  const inst = me.role === "institute", sc = inst ? cfg().instSched : (D.hs.find(x => x.id === sel) || D.hs[0] || {}).sched;
   box.replaceChildren(
+    hcard("الدوام المتوقع", note(nextText(sc, inst))),
     ids.length > 1 ? h("div", { class: "sh-btns" }, ...ids.map(i => hbtn(hlq((D.studs.find(s => (s.halaqaId || "") === i) || {}).halaqaName) || "حلقة", () => teacherHome(box, D, pending, i), i !== sel))) : "",
     hcard("تسجيل الحضور", att.length ? h("div", {}, note("سُجل " + att.length + " من " + studs.length), chips(att)) : note("لم يُسجل بعد"), null, s1 ? "done" : "now", () => go("services", "attendance")),
     hcard("المتابعة", note(here.length ? "سمّع " + done + " من " + here.length : "تبدأ بعد تسجيل الحضور"), null, s2 && here.length ? "done" : s1 ? "now" : "", () => openFol("f")),
@@ -570,16 +572,17 @@ async function staffHome(box) {
   box.replaceChildren(empty("جارٍ التحميل…"));
   try {
     if (["halaqa", "institute"].includes(me.role)) {
-      const [D, rq] = await Promise.all([homeData(), getDocs(query(RQ(), where("requesterUid", "==", me.uid))).catch(() => ({ docs: [] }))]);
+      const [D, rq] = await Promise.all([homeData(), getDocs(query(RQ(), where("requesterUid", "==", me.uid))).catch(() => ({ docs: [] })), fetchTop("config", "general").catch(() => {})]);
+      D.hs = me.role === "halaqa" ? (await getDocs(query(collection(db, "halaqat"), where("teacherUid", "==", me.uid)))).docs.map(d => ({ id: d.id, ...d.data() })) : [];
       return teacherHome(box, D, rq.docs.filter(d => d.data().status === "pending" && (d.data().type || "add_student") === "add_student").length);
     }
-    const [D, allH, ms] = await Promise.all([homeData(), loadHalaqat(), mgr() ? getDocs(collection(db, "mosques")).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))) : []]);
-    const groups = allH.filter(x => !x.suspended).map(x => ({ name: [hlq(x.name), x.mosqueName].filter(Boolean).join(" — "), list: D.studs.filter(s => s.halaqaId === x.id) }));
-    if (mgr() || sites().includes("institute")) groups.push({ name: "المعهد", list: D.studs.filter(s => s.siteId === "institute") });
+    const [D, allH, ms] = await Promise.all([homeData(), loadHalaqat(), mgr() ? getDocs(collection(db, "mosques")).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))) : [], fetchTop("config", "general").catch(() => {})]);
+    const groups = allH.filter(x => !x.suspended).map(x => ({ id: x.id, short: hlq(x.name), sc: x.sched, name: [hlq(x.name), x.mosqueName].filter(Boolean).join(" — "), list: D.studs.filter(s => s.halaqaId === x.id) }));
+    if (mgr() || sites().includes("institute")) groups.push({ name: "المعهد", short: "المعهد", inst: true, sc: cfg().instSched, list: D.studs.filter(s => s.siteId === "institute") });
     const marked = new Set(D.att.map(a => a.studentId));
-    const rows = groups.filter(g => g.list.length).map(g => ({ name: g.name, n: g.list.filter(s => marked.has(s.id)).length, t: g.list.length })).sort((a, b) => a.n / a.t - b.n / b.t);
+    const rows = groups.filter(g => g.list.length).map(g => ({ ...g, late: isLate(g.sc, g.inst), n: g.list.filter(s => marked.has(s.id)).length, t: g.list.length })).sort((a, b) => a.n / a.t - b.n / b.t);
     const line = (name, value, bad) => h("div", { class: "sh-line" }, h("span", {}, name), h("b", { style: bad ? "color:var(--err)" : "" }, value));
-    const hRows = list => list.map(r => line(r.name, r.n ? r.n + " / " + r.t : "لم يُسجل", !r.n));
+    const hRows = list => list.map(r => { const el = line(r.name, r.n ? r.n + " / " + r.t : r.late ? "لم يُسجل" : "—", !r.n && r.late); return r.inst && !mgr() ? el : tapable(el, () => go("home", "sched", { id: r.id, inst: r.inst, name: r.short })); });
     const approve = mgr() || (await approveSites()).length > 0;
     const [reqs, accts] = await Promise.all([approve ? pendingForMe().catch(() => []) : [], canAcc() ? pendingAccounts().catch(() => []) : []]);
     const asks = approve || canAcc() ? hcard(me.role === "admin" ? "طلبات الحسابات وكلمات المرور" : "الطلبات المنتظرة", note(reqs.length + accts.length ? "عدد الطلبات: " + (reqs.length + accts.length) : "لا توجد طلبات"), [hbtn("عرض الطلبات", () => go("alerts"), !(reqs.length + accts.length))], reqs.length + accts.length ? "now" : "") : "";
@@ -588,10 +591,10 @@ async function staffHome(box) {
     if (!mgr()) return box.replaceChildren(hcard("الحلقات", rows.length ? h("div", {}, ...hRows(rows)) : note("لا يوجد طلاب بعد"), [hbtn("المواظبة", () => go("services", "attendance"), true)]), asks, stats,
       top, hcard("الطلاب", note("عدد الطلاب: " + D.studs.length), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]));
     const places = [{ id: "institute", name: "المعهد" }, ...ms].map(m => { const all = D.studs.filter(s => s.siteId === m.id); return tapable(line(m.name + " ‹", all.length ? "حضر " + D.att.filter(a => a.siteId === m.id && (a.status === "present" || a.status === "late")).length + " من " + all.length : "لا طلاب"), () => go("home", "place", { id: m.id, name: m.name })); });
-    const late = rows.filter(r => r.n < r.t);
+    const late = rows.filter(r => !r.n && r.late);
     box.replaceChildren(...(me.role === "admin" ? [asks] : []),
       hcard("المساجد والمعهد اليوم", h("div", {}, ...places)), stats,
-      hcard("الحلقات المتأخرة", late.length ? h("div", {}, ...hRows(late)) : note("اكتمل تسجيل الحضور")),
+      hcard("الحلقات المتأخرة", late.length ? h("div", {}, ...hRows(late)) : note("لا توجد حلقات متأخرة")),
       me.role === "admin" ? "" : asks,
       hcard("الإضافة والإدارة", note("عدد الطلاب: " + D.studs.length), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("الإدارة", () => go("settings", "manage"), true), hbtn("التقارير", () => go("services", "reports"), true)]), top);
   } catch (e) {
@@ -624,11 +627,12 @@ async function viewPlace(v) {
         p.id === "institute" ? [] : all(collection(db, "halaqat"), where("mosqueId", "==", p.id))]);
     } catch (e) { console.warn(e); return box.replaceChildren(empty("تعذر التحميل (" + (e.code || e.message) + ")"), h("button", { class: "btn s", onclick: draw }, "إعادة المحاولة")); }
     if (mine !== placeTab) return;
+    await fetchTop("config", "general").catch(() => {});
     studs = studs.filter(s => !s.suspended);
     const ids = new Set(studs.map(s => s.id));
     att = att.filter(x => ids.has(x.studentId));
     const heard = new Set(fol.filter(x => ids.has(x.studentId)).map(x => x.studentId));
-    const groups = (p.id === "institute" ? [{ name: "طلاب المعهد", list: studs }] : hs.filter(x => !x.suspended).map(x => ({ name: hlq(x.name), teacher: x.teacherName, list: studs.filter(s => s.halaqaId === x.id) })))
+    const groups = (p.id === "institute" ? [{ name: "طلاب المعهد", sc: cfg().instSched, inst: true, list: studs }] : hs.filter(x => !x.suspended).map(x => ({ id: x.id, sc: x.sched, name: hlq(x.name), teacher: x.teacherName, list: studs.filter(s => s.halaqaId === x.id) })))
       .map(g => { const set = new Set(g.list.map(s => s.id)), at = att.filter(x => set.has(x.studentId)); return { ...g, at, here: at.filter(x => x.status === "present" || x.status === "late").length, heard: g.list.filter(s => heard.has(s.id)).length }; })
       .sort((x, y) => (x.at.length > 0) - (y.at.length > 0));
     const gCard = g => {
@@ -638,9 +642,9 @@ async function viewPlace(v) {
         const st = a === b ? (r[0] ? ST[r[0].status][0] : "لم يُسجل") : "حضر " + (n("present") + n("late")) + "، غاب " + n("absent");
         return h("div", { class: "sh-line" }, h("span", {}, s.name), h("b", {}, st + (heard.has(s.id) ? " · سمّع" : "")));
       }));
-      const head = tapable(h("div", {}, h("b", { style: g.at.length ? "" : "color:var(--err)" }, g.name), g.teacher ? note("المشرف: " + g.teacher) : "",
+      const head = tapable(h("div", {}, h("b", { style: !g.at.length && a === 0 && b === 0 && isLate(g.sc, g.inst) ? "color:var(--err)" : "" }, g.name), g.teacher ? note("المشرف: " + g.teacher) : "",
         note(g.at.length ? "حضر " + g.here + " من " + g.list.length + " — سمّع " + g.heard : "لم يُسجل الحضور — عدد الطلاب: " + g.list.length)), () => { list.hidden = !list.hidden; });
-      return h("div", { class: "card" }, head, list);
+      return h("div", { class: "card" }, head, note("الدوام القادم: " + nextText(g.sc, g.inst)), h("div", { class: "sh-btns" }, hbtn("أوقات الدوام", () => go("home", "sched", { id: g.id, inst: g.inst, name: g.inst ? "المعهد" : g.name }), true)), list);
     };
     const absent = studs.map(s => ({ s, n: att.filter(x => x.studentId === s.id && x.status === "absent").length })).filter(x => x.n).sort((x, y) => y.n - x.n);
     const aRows = absent.map(({ s, n }) => h("div", { class: "sh-line", style: "align-items:center" },
@@ -655,6 +659,83 @@ async function viewPlace(v) {
       hcard("إجراءات", "", [hbtn("إضافة طالب", open("students", { add: true })), hbtn("عرض الطلاب", open("students"), true), hbtn("التقارير", open("reports"), true)]));
   };
   await draw();
+}
+/* أوقات الدوام */
+const SLOTS = { dhuhr: "بعد الظهر", asr: "بعد العصر", maghrib: "بعد المغرب", isha: "بعد العشاء" }, SDAYS = [["6", "السبت"], ["0", "الأحد"], ["1", "الاثنين"], ["2", "الثلاثاء"], ["3", "الأربعاء"], ["4", "الخميس"], ["5", "الجمعة"]];
+const DEF_IQ = { dhuhr: 20, asr: 20, maghrib: 5, isha: 20, after: 15 };
+/* أوقات الأذان تُحسب تلقائيًا لحماة بتوقيت +3 (الفجر غير مستعمل، العشاء بزاوية 17، العصر بظل المثل) مع تصحيح اختياري بالدقائق */
+function prayers(iso) {
+  const R = Math.PI / 180, lat = 35.132, n = Date.parse(iso + "T09:00:00Z") / 86400000 + 2440587.5 - 2451545;
+  const g = (357.529 + .98560028 * n) * R, q = (280.459 + .98564736 * n) % 360, L = (q + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * R, e = (23.439 - 36e-8 * n) * R;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)) / R / 15, dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const noon = 12 + 3 - 36.75 / 15 - (((q / 15 - ra) % 24 + 36) % 24 - 12);
+  const ang = alt => Math.acos((Math.sin(alt * R) - Math.sin(lat * R) * Math.sin(dec)) / (Math.cos(lat * R) * Math.cos(dec))) / R / 15;
+  const m = x => Math.round(x * 60), fix = cfg().adhanFix || {};
+  const t = { dhuhr: m(noon) + 1, asr: m(noon + ang(Math.atan(1 / (1 + Math.tan(Math.abs(lat * R - dec)))) / R)), maghrib: m(noon + ang(-.833)) + 2, isha: m(noon + ang(-17)) };
+  Object.keys(t).forEach(k => t[k] += +fix[k] || 0);
+  return t;
+}
+const clock = m => ((Math.floor(m / 60) + 11) % 12 + 1) + ":" + String(m % 60).padStart(2, "0");
+const mins = t => { const [a, b] = String(t || "").split(":"); return a && b ? +a * 60 + +b : null; };
+const weekday = iso => String(new Date(iso + "T12:00:00Z").getUTCDay());
+const cfg = () => topDocs["config/general"] || {};
+/* وقت الدوام في يوم معين: [بداية، نهاية، اسم] أو null */
+function slotOn(sc, iso, inst) {
+  const d = sc && sc.days && sc.days[weekday(iso)];
+  if (d === undefined) return null;
+  if (inst) { const a = mins(d.from || sc.from), b = mins(d.to || sc.to); return a === null || b === null ? null : [a, b, ""]; }
+  const k = d || sc.slot || "asr", iq = { ...DEF_IQ, ...cfg().iqama }, a = prayers(iso)[k] + +iq[k] + +iq.after;
+  return [a, a + Math.round((sc.dur || 1) * 60), SLOTS[k]];
+}
+const nowMin = () => { const d = new Date(Date.now() + 3 * 3600000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+const isLate = (sc, inst) => { const s = slotOn(sc, today(), inst); return !!s && nowMin() > s[1]; };
+const slotText = s => (s[2] ? s[2] + " " : "") + clock(s[0]) + " – " + clock(s[1]);
+function nextText(sc, inst) {
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(today() + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + i);
+    const iso = d.toISOString().slice(0, 10), s = slotOn(sc, iso, inst);
+    if (s && (i || nowMin() <= s[1])) return (i ? SDAYS.find(w => w[0] === weekday(iso))[1] : "اليوم") + " — " + slotText(s);
+  }
+  return "لم تُحدد أيام الدوام بعد";
+}
+async function viewSched(v) {
+  await fetchTop("config", "general").catch(() => {});
+  const p = arg, save = async (ref, data) => { try { await setDoc(ref, data, { mergeFields: Object.keys(data) }); delete topDocs["config/general"]; toast("تم الحفظ"); history.back(); } catch (e) { toast("تعذر الحفظ (" + (e.code || e.message) + ")"); } };
+  const num = (val, step) => h("input", { type: "number", min: "0", step: step || "1", value: String(val), style: "width:80px" });
+  const row = (label, ...x) => h("div", { class: "sh-line", style: "align-items:center" }, h("span", {}, label), h("span", { style: "display:flex;gap:6px;align-items:center" }, ...x));
+  if (!p) {
+    if (!mgr()) return;
+    const iq = { ...DEF_IQ, ...cfg().iqama }, names = { dhuhr: "الإقامة بعد الظهر", asr: "الإقامة بعد العصر", maghrib: "الإقامة بعد المغرب", isha: "الإقامة بعد العشاء", after: "تبدأ الحلقة بعد الإقامة" };
+    const inp = Object.fromEntries(Object.keys(names).map(k => [k, num(iq[k])]));
+    const hs = (await loadHalaqat()).filter(x => !x.suspended);
+    const LBL = { dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" }, now = prayers(today()), fx_ = cfg().adhanFix || {};
+    const adj = Object.fromEntries(Object.keys(LBL).map(k => { const x = num(fx_[k] || 0); x.min = "-30"; x.max = "30"; return [k, x]; }));
+    const link = (label, a) => hcard(label, "", null, "", () => go("home", "sched", a));
+    v.append(hcard("أوقات الأذان اليوم — حماة", h("div", {}, note("تُحسب تلقائيًا. غيّر التصحيح (بالدقائق، + أو −) فقط إن خالفت أذان مساجدكم."), ...Object.keys(LBL).map(k => row(LBL[k] + " " + clock(now[k]), adj[k]))),
+      [hbtn("حفظ التصحيح", () => save(doc(db, "config", "general"), { adhanFix: Object.fromEntries(Object.keys(adj).map(k => [k, +adj[k].value || 0])) }))]),
+      hcard("الإقامة (بالدقائق)", h("div", {}, ...Object.keys(names).map(k => row(names[k], inp[k]))),
+      [hbtn("حفظ", () => save(doc(db, "config", "general"), { iqama: Object.fromEntries(Object.keys(names).map(k => [k, +inp[k].value || 0])) }))]),
+      link("المعهد", { inst: true, name: "المعهد" }), ...hs.map(x => link(hlq(x.name) + " — " + (x.mosqueName || ""), { id: x.id, name: hlq(x.name) })));
+    return;
+  }
+  $("title").textContent = "دوام " + p.name;
+  const ref = p.inst ? doc(db, "config", "general") : doc(db, "halaqat", p.id);
+  const sc = (p.inst ? cfg().instSched : ((await getDoc(ref)).data() || {}).sched) || {};
+  const pick = (val, first) => { const s = h("select", {}, ...[...(first ? [["", first]] : []), ...Object.entries(SLOTS)].map(([k, l]) => h("option", { value: k }, l))); s.value = val; return s; };
+  const time = val => h("input", { type: "time", value: val || "", style: "width:105px" });
+  const slot = pick(sc.slot || "asr"), dur = num(sc.dur || 1, "0.25"), from = time(sc.from), to = time(sc.to);
+  const days = SDAYS.map(([k, l]) => {
+    const d = sc.days && sc.days[k], on = h("input", { type: "checkbox" }); on.checked = d !== undefined;
+    return { k, l, on, own: p.inst ? [time(d && d.from), time(d && d.to)] : [pick(d || "", "المعتاد")] };
+  });
+  v.append(hcard("الوقت المعتاد", p.inst ? h("div", {}, row("من", from), row("إلى", to)) : h("div", {}, row("الوقت", slot), row("مدة الحلقة بالساعة", dur))),
+    hcard("أيام الدوام", h("div", {}, note(p.inst ? "اترك وقت اليوم فارغًا ليأخذ الوقت المعتاد." : ""), ...days.map(d => h("div", { class: "sh-line", style: "align-items:center;flex-wrap:wrap" }, h("label", { style: "display:flex;gap:8px;align-items:center" }, d.on, d.l), h("span", { style: "display:flex;gap:6px" }, ...d.own))))),
+    h("button", { class: "btn", style: "width:100%", onclick: () => {
+      const chosen = days.filter(d => d.on.checked);
+      if (p.inst && chosen.some(d => !(d.own[0].value || from.value) || !(d.own[1].value || to.value))) return toast("حدد وقت البداية والنهاية");
+      const m = Object.fromEntries(chosen.map(d => [d.k, p.inst ? { from: d.own[0].value, to: d.own[1].value } : d.own[0].value]));
+      save(ref, p.inst ? { instSched: { from: from.value, to: to.value, days: m } } : { sched: { slot: slot.value, dur: +dur.value || 1, days: m } });
+    } }, "حفظ"));
 }
 function viewHome(v) {
   if (me.role === "student") return studentHome(v);
@@ -1329,7 +1410,7 @@ function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
   const u = auth.currentUser;
   grid(v, [
-    ...(mgr() ? [["mosque", "المعهد", setPage("setInst")], ["quran", "الحلقات", setPage("setHal")], ["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")], ["grid", "قوائم الأنشطة", setPage("lists")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])] : []),
+    ...(mgr() ? [["mosque", "المعهد", setPage("setInst")], ["grid", "أوقات الدوام", () => go("home", "sched")], ["quran", "الحلقات", setPage("setHal")], ["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")], ["grid", "قوائم الأنشطة", setPage("lists")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])] : []),
     ...(u && u.providerData.some(p => p.providerId === "password") ? [["key", "تغيير كلمة المرور", setPage("setPass")]] : [])
   ]);
   v.append(h("button", { class: "btn", "data-install": "", style: "width:100%;margin-bottom:12px", onclick: () => window.tbInstall() }, "تحميل التطبيق"));
