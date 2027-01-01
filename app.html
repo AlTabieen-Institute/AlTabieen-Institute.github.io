@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-127"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-129"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -489,13 +489,15 @@ async function studentHome(v) {
       h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, ...K.map(([k, , l]) =>
         h("div", { class: "card sh-row", style: "margin:0" }, icon(k), h("b", {}, l + ": " + days.reduce((n, d) => n + (group[d][k] || 0), 0))))));
   };
-  const T = [["d0", "اليوم"], ["d1", "الأمس"], ["w", "هذا الأسبوع"], ["m", "هذا الشهر"], ["y", "السنة"], ["c", "تاريخ محدد"]];
+  const T = [["d0", "اليوم"], ["d1", "الأمس"], ["w", "هذا الأسبوع"], ["lw", "الأسبوع الماضي"], ["m", "هذا الشهر"], ["lm", "الشهر الماضي"], ["y", "السنة"], ["c", "تاريخ محدد"]];
   const pick = () => {
     const iso = d => +d.replace(/-/g, "");
     if (tab === "d0") return ["d", tk];
     if (tab === "d1") return ["d", prev || iso(y.toISOString().slice(0, 10))];
     if (tab === "w") return ["w", periodKeys(tk).week];
     if (tab === "m") return ["m", Math.floor(tk / 100)];
+    if (tab === "lw") return ["w", lastWeek()];
+    if (tab === "lm") return ["m", lastMonth()];
     if (tab === "y") return ["y", Math.floor(tk / 10000)];
     if (mode === "d") return ["d", iso(day.value)];
     return ["r", [iso(d1.value), iso(d2.value)].sort((p, q) => p - q)];
@@ -576,6 +578,8 @@ async function studentHome(v) {
 }
 /* رأس الرئيسية: الدور والموقع لكل الحسابات */
 addEventListener("unhandledrejection", e => { if (e.reason && e.reason.code === "resource-exhausted") toast("بلغ الموقع حده اليومي، ويعود العمل صباحًا. بياناتك المحفوظة لم تُحذف."); });
+const lastWeek = () => { const d = new Date(today() + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 7); return periodKeys(+d.toISOString().slice(0, 10).replace(/-/g, "")).week; };
+const lastMonth = () => { const m = Math.floor(dayKey() / 100); return m % 100 === 1 ? m - 89 : m - 1; };
 const whoLine = place => h("div", { class: "who" }, h("span", { class: "rolechip" }, ROLES[me.role]), place);
 async function myPlace() {
   if (mgr()) return "جميع حلقات المساجد والمعهد";
@@ -1513,7 +1517,7 @@ function viewSettings(v) {
   v.append(h("button", { class: "btn", "data-install": "", style: "width:100%;margin-bottom:12px", onclick: () => window.tbInstall() }, "تحميل التطبيق"));
   setTimeout(() => window.tbSync());
   v.append(h("button", { class: "btn o", style: "width:100%", onclick: () => signOut(auth) }, "تسجيل الخروج"));
-  v.append(h("p", { class: "meta", style: "text-align:center;font-size:.74rem;margin:14px 0 0" }, "تصميم وبرمجة: ", h("a", { href: "https://www.facebook.com/feras.alkadour1", target: "_blank", rel: "noopener", style: "color:inherit;text-decoration:underline" }, "فراس القدور")));
+  v.append(h("p", { class: "meta", style: "text-align:center;font-size:.74rem;margin:14px 0 0" }, "تصميم وتطوير: ", h("a", { href: "https://www.facebook.com/feras.alkadour1", target: "_blank", rel: "noopener", style: "color:inherit;text-decoration:underline" }, "فراس القدور")));
 }
 function viewSetGroup(v, w) {
   if (!mgr()) return;
@@ -2746,8 +2750,8 @@ async function viewTop(v) {
     const my = ++turn;
     filt.hidden = part !== "halaqa";
     [...seg.children].forEach((x, i) => x.className = (i === 0) === (part === "institute") ? "on" : "");
-    pers.replaceChildren(...[["d0", "اليوم"], ["d1", "الأمس"], ["w", "هذا الأسبوع"], ["m", "هذا الشهر"], ["y", "السنة"], ["c", "تاريخ محدد"]].map(([k, l]) => chip(tab === k, l, () => { tab = k; draw(); })));
-    const typed = tab !== "y" && tab !== "c";
+    pers.replaceChildren(...[["d0", "اليوم"], ["d1", "الأمس"], ["w", "هذا الأسبوع"], ["lw", "الأسبوع الماضي"], ["m", "هذا الشهر"], ["lm", "الشهر الماضي"], ["y", "السنة"], ["c", "تاريخ محدد"]].map(([k, l]) => chip(tab === k, l, () => { tab = k; draw(); })));
+    const typed = ["d0", "d1", "w", "m"].includes(tab);
     if (!typed) ty = "all";
     types.hidden = !typed;
     types.replaceChildren(...[["all", "الجميع معًا"], ["hifz", FT.hifz], ["rabt", FT.rabt], ["muraja", FT.muraja]].map(([k, l]) => chip(ty === k, l, () => { ty = k; draw(); })));
@@ -2765,7 +2769,7 @@ async function viewTop(v) {
     const dayKeys = docs.flatMap(d => usePoints ? Object.values(d.q || {}).flatMap(o => Object.keys(o).map(x => parseInt(x, 10))) : Object.keys((d.rank || {}).d || {}).map(Number));
     const prev = Math.max(0, ...dayKeys.filter(k => k < tk)) || iso(y.toISOString().slice(0, 10));
     const range = [iso(d1.value), iso(d2.value)].sort((a, b) => a - b);
-    const [kind, key] = tab === "d0" ? ["d", tk] : tab === "d1" ? ["d", prev] : tab === "w" ? ["w", periodKeys(tk).week] : tab === "m" ? ["m", Math.floor(tk / 100)] : tab === "y" ? ["y", Math.floor(tk / 10000)] : mode === "d" ? ["d", iso(day.value)] : ["r", range];
+    const [kind, key] = tab === "d0" ? ["d", tk] : tab === "d1" ? ["d", prev] : tab === "w" ? ["w", periodKeys(tk).week] : tab === "lw" ? ["w", lastWeek()] : tab === "lm" ? ["m", lastMonth()] : tab === "m" ? ["m", Math.floor(tk / 100)] : tab === "y" ? ["y", Math.floor(tk / 10000)] : mode === "d" ? ["d", iso(day.value)] : ["r", range];
     const rows = docs.flatMap(d => {
       const names = d.rn || d.names || {}, row = ([id, sc]) => ({ id, sc: +sc, name: names[id] || "" });
       if (usePoints) return rankList(d, part, ty, { d: "day", w: "week", m: "month" }[kind], 500, kind === "d" ? key : undefined).map(row);

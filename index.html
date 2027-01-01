@@ -7,7 +7,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-127"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-129"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -225,6 +225,6 @@ addEventListener("DOMContentLoaded",sync);
 <button type="button" class="btn g" data-install onclick="tbInstall()" style="width:100%;margin-top:10px;display:none">تحميل التطبيق</button>
   </section>
 </div>
-<p style="position:absolute;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:0;right:0;margin:0;text-align:center;font-size:.76rem;color:#fff;opacity:.75">تصميم وبرمجة: <a href="https://www.facebook.com/feras.alkadour1" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">فراس القدور</a></p>
+<p style="position:absolute;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:0;right:0;margin:0;text-align:center;font-size:.76rem;color:#fff;opacity:.75">تصميم وتطوير: <a href="https://www.facebook.com/feras.alkadour1" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">فراس القدور</a></p>
 </body>
 </html>
