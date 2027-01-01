@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.01-114"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-116"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -265,6 +265,7 @@ addEventListener("DOMContentLoaded",sync);
     </section>
 
   <a class="back-home" href="index.html">الصفحة الرئيسية</a>
+  <p style="text-align:center;font-size:.74rem;color:#fff;opacity:.7;margin:10px 0 14px;position:relative">تصميم وبرمجة: <a href="https://www.facebook.com/feras.alkadour1" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">فراس القدور</a></p>
 </div>
 
 <script type="module">
