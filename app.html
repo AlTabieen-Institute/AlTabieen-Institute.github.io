@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.01-106"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-108"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -297,7 +297,7 @@ const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", halaqa: "مشرف حلقة", institute: "مشرف معهد", student: "طالب" };
 const ST = { present: ["حاضر", "ok"], absent: ["غائب", "no"], late: ["متأخر", "wa"], excused: ["متعذر", "ex"] };
 const TABS = { home: "الرئيسية", services: "الخدمات", alerts: "الإشعارات", settings: "الإعدادات" };
-const TITLES = { sched: "أوقات الدوام", place: "التفاصيل", repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المعهد", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
+const TITLES = { sched: "أوقات الأذان", place: "التفاصيل", repPdf: "تقارير PDF", repLog: "سجل الطالب", repCurve: "منحنى تطور الطالب", repAtt: "تقرير المواظبة", path: "مسار الحفظ", rank: "معيار المتميزين", setInst: "المعهد", setHal: "الحلقات", setGen: "عام", setPass: "تغيير كلمة المرور", setCc: "رمز الدولة", lists: "قوائم الأنشطة", instName: "مشرف المعهد", center: "اسم المعهد", students: "الطلاب", attendance: "المواظبة", halaqat: "الحلقات", manage: "المساجد والحلقات", backup: "النسخ الاحتياطي", reports: "التقارير", follow: "المتابعة", accounts: "حسابات الطلاب", top: "المتميزون" };
 const SV = [["quran","quran","قرآني"],["follow","search","المتابعة"],["accounts","key","حسابات الطلاب"],["attendance","calendar","المواظبة"],["reports","chart","التقارير"],["maqraa","mosque","المقرأة"],["exams","exam","الاختبارات"],["plans","target","الخطط"],["top","star","المتميزون"],["halaqat","users","الحلقات"],["students","student","الطلاب"],["library","library","المكتبة"]];
 const READY = ["attendance", "halaqat", "students", "reports", "follow", "accounts", "top"];
 let me = null, tab = "home", sub = null, arg = null, world = "halaqa";
@@ -710,10 +710,8 @@ async function viewSched(v) {
     if (!mgr()) return;
     const iq = { ...DEF_IQ, ...cfg().iqama }, names = { dhuhr: "الإقامة بعد الظهر", asr: "الإقامة بعد العصر", maghrib: "الإقامة بعد المغرب", isha: "الإقامة بعد العشاء", after: "تبدأ الحلقة بعد الإقامة" };
     const inp = Object.fromEntries(Object.keys(names).map(k => [k, num(iq[k])]));
-    const hs = (await loadHalaqat()).filter(x => !x.suspended);
     const LBL = { dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" }, now = prayers(today()), fx_ = govFix();
     const adj = Object.fromEntries(Object.keys(LBL).map(k => { const x = num(fx_[k] || 0); x.min = "-30"; x.max = "30"; return [k, x]; }));
-    const link = (label, a) => hcard(label, "", null, "", () => go("home", "sched", a));
     const gsel = h("select", {}, ...Object.keys(GOVS).map(g => h("option", { value: g }, g)));
     gsel.value = gov();
     gsel.onchange = async () => { try { await setDoc(doc(db, "config", "general"), { gov: gsel.value }, { mergeFields: ["gov"] }); delete topDocs["config/general"]; toast("تم الحفظ"); render(); } catch (e) { gsel.value = gov(); toast("تعذر الحفظ (" + (e.code || e.message) + ")"); } };
@@ -721,28 +719,38 @@ async function viewSched(v) {
       hcard("أوقات الأذان اليوم — " + gov(), h("div", {}, note("تُحسب تلقائيًا. غيّر التصحيح (بالدقائق، + أو −) فقط إن خالفت أذان مساجدكم."), ...Object.keys(LBL).map(k => row(LBL[k] + " " + clock(now[k]), adj[k]))),
       [hbtn("حفظ التصحيح", () => save(doc(db, "config", "general"), { adhanFixBy: { ...cfg().adhanFixBy, [gov()]: Object.fromEntries(Object.keys(adj).map(k => [k, +adj[k].value || 0])) } }))]),
       hcard("الإقامة (بالدقائق)", h("div", {}, ...Object.keys(names).map(k => row(names[k], inp[k]))),
-      [hbtn("حفظ", () => save(doc(db, "config", "general"), { iqama: Object.fromEntries(Object.keys(names).map(k => [k, +inp[k].value || 0])) }))]),
-      link("المعهد", { inst: true, name: "المعهد" }), ...hs.map(x => link(hlq(x.name) + " — " + (x.mosqueName || ""), { id: x.id, name: hlq(x.name) })));
+      [hbtn("حفظ", () => save(doc(db, "config", "general"), { iqama: Object.fromEntries(Object.keys(names).map(k => [k, +inp[k].value || 0])) }))]));
     return;
   }
   $("title").textContent = "دوام " + p.name;
   const ref = p.inst ? doc(db, "config", "general") : doc(db, "halaqat", p.id);
   const sc = (p.inst ? cfg().instSched : ((await getDoc(ref)).data() || {}).sched) || {};
+  const f = schedForm(sc, p.inst);
+  v.append(f.el, h("button", { class: "btn", style: "width:100%", onclick: () => {
+    const val = f.read();
+    if (p.inst && Object.values(val.days).some(d => !(d.from || val.from) || !(d.to || val.to))) return toast("حدد وقت البداية والنهاية");
+    save(ref, p.inst ? { instSched: val } : { sched: val });
+  } }, "حفظ"));
+}
+const dayNames = sc => { const n = SDAYS.filter(([k]) => sc && sc.days && sc.days[k] !== undefined).map(d => d[1]); return n.length ? "الدوام: " + n.join("، ") : "لم يُحدد الدوام"; };
+function schedForm(sc, inst) {
+  sc = sc || {};
+  const row = (label, x) => h("div", { class: "sh-line", style: "align-items:center" }, h("span", {}, label), x);
   const pick = (val, first) => { const s = h("select", {}, ...[...(first ? [["", first]] : []), ...Object.entries(SLOTS)].map(([k, l]) => h("option", { value: k }, l))); s.value = val; return s; };
   const time = val => h("input", { type: "time", value: val || "", style: "width:105px" });
-  const slot = pick(sc.slot || "asr"), dur = num(sc.dur || 1, "0.25"), from = time(sc.from), to = time(sc.to);
+  const slot = pick(sc.slot || "asr"), dur = h("input", { type: "number", min: "0.25", step: "0.25", value: String(sc.dur || 1), style: "width:80px" }), from = time(sc.from), to = time(sc.to);
   const days = SDAYS.map(([k, l]) => {
     const d = sc.days && sc.days[k], on = h("input", { type: "checkbox" }); on.checked = d !== undefined;
-    return { k, l, on, own: p.inst ? [time(d && d.from), time(d && d.to)] : [pick(d || "", "المعتاد")] };
+    return { k, l, on, own: inst ? [time(d && d.from), time(d && d.to)] : [pick(d || "", "المعتاد")] };
   });
-  v.append(hcard("الوقت المعتاد", p.inst ? h("div", {}, row("من", from), row("إلى", to)) : h("div", {}, row("الوقت", slot), row("مدة الحلقة بالساعة", dur))),
-    hcard("أيام الدوام", h("div", {}, note(p.inst ? "اترك وقت اليوم فارغًا ليأخذ الوقت المعتاد." : ""), ...days.map(d => h("div", { class: "sh-line", style: "align-items:center;flex-wrap:wrap" }, h("label", { style: "display:flex;gap:8px;align-items:center" }, d.on, d.l), h("span", { style: "display:flex;gap:6px" }, ...d.own))))),
-    h("button", { class: "btn", style: "width:100%", onclick: () => {
-      const chosen = days.filter(d => d.on.checked);
-      if (p.inst && chosen.some(d => !(d.own[0].value || from.value) || !(d.own[1].value || to.value))) return toast("حدد وقت البداية والنهاية");
-      const m = Object.fromEntries(chosen.map(d => [d.k, p.inst ? { from: d.own[0].value, to: d.own[1].value } : d.own[0].value]));
-      save(ref, p.inst ? { instSched: { from: from.value, to: to.value, days: m } } : { sched: { slot: slot.value, dur: +dur.value || 1, days: m } });
-    } }, "حفظ"));
+  const el = h("div", {},
+    h("div", { class: "card" }, h("b", {}, "الوقت المعتاد"), ...(inst ? [row("من", from), row("إلى", to)] : [row("الوقت", slot), row("مدة الحلقة بالساعة", dur)])),
+    h("div", { class: "card" }, h("b", {}, "أيام الدوام"), inst ? note("اترك وقت اليوم فارغًا ليأخذ الوقت المعتاد.") : "", ...days.map(d => h("div", { class: "sh-line", style: "align-items:center;flex-wrap:wrap" }, h("label", { style: "display:flex;gap:8px;align-items:center" }, d.on, d.l), h("span", { style: "display:flex;gap:6px" }, ...d.own)))));
+  const read = () => {
+    const m = Object.fromEntries(days.filter(d => d.on.checked).map(d => [d.k, inst ? { from: d.own[0].value, to: d.own[1].value } : d.own[0].value]));
+    return inst ? { from: from.value, to: to.value, days: m } : { slot: slot.value, dur: +dur.value || 1, days: m };
+  };
+  return { el, read };
 }
 function viewHome(v) {
   if (me.role === "student") return studentHome(v);
@@ -1411,29 +1419,39 @@ function viewBackup(v) {
 }
 /* لوحة التحكم: أزرار رئيسية، ولكل منها صفحة خياراتها */
 const toAdmin = q => { sessionStorage.setItem("tb_ret", sub || "1"); location.href = "admin.html" + q; };
-const grid = (v, items) => v.append(...items.map(([, lb, fn]) => h("button", { class: "btn", style: "width:100%;margin-bottom:12px", onclick: fn }, lb)));
+const grid = (v, items) => { const els = items.map(([, lb, fn, d]) => h("button", { class: "btn", style: "width:100%;margin-bottom:12px", onclick: fn }, lb, d ? h("small", { style: "display:block;font-weight:400;opacity:.8;font-size:.76rem" }, d) : "")); v.append(...els); return els; };
+const head = (v, t) => v.append(h("div", { style: "margin:6px 2px 8px;font-weight:700;color:var(--g)" }, t));
 const setPage = sub => () => go("settings", sub);
 function viewSettings(v) {
   v.append(h("div", { class: "card" }, h("b", {}, me.name), h("div", { class: "meta" }, ROLES[me.role])));
   const u = auth.currentUser;
-  grid(v, [
-    ...(mgr() ? [["mosque", "المعهد", setPage("setInst")], ["grid", "أوقات الدوام", () => go("home", "sched")], ["quran", "الحلقات", setPage("setHal")], ["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")], ["grid", "قوائم الأنشطة", setPage("lists")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])] : []),
-    ...(u && u.providerData.some(p => p.providerId === "password") ? [["key", "تغيير كلمة المرور", setPage("setPass")]] : [])
-  ]);
+  if (mgr()) {
+    const [nb] = grid(v, [["users", "الحسابات الجديدة", () => go("alerts"), "الموافقة على الطلبات"]]);
+    Promise.all([pendingForMe().catch(() => []), canAcc() ? pendingAccounts().catch(() => []) : []]).then(([a, b]) => { const n = a.length + b.length; if (n) nb.prepend("(" + n + ") "); });
+    grid(v, [["mosque", "المعهد", setPage("setInst"), "المشرفون والطلاب والدوام والتعليم"], ["quran", "الحلقات", setPage("setHal"), "المساجد والحلقات والمشرفون والتعليم"],
+      ["grid", "أوقات الأذان", () => go("settings", "sched"), "المحافظة والأذان والإقامة"], ["grid", "النظام", setPage("setGen"), "كل الحسابات والنسخ الاحتياطي"]]);
+  }
+  head(v, "حسابي");
+  if (u && u.providerData.some(p => p.providerId === "password")) grid(v, [["key", "تغيير كلمة المرور", setPage("setPass")]]);
   v.append(h("button", { class: "btn", "data-install": "", style: "width:100%;margin-bottom:12px", onclick: () => window.tbInstall() }, "تحميل التطبيق"));
   setTimeout(() => window.tbSync());
   v.append(h("button", { class: "btn o", style: "width:100%", onclick: () => signOut(auth) }, "تسجيل الخروج"));
 }
 function viewSetGroup(v, w) {
   if (!mgr()) return;
-  const open = sub => () => { world = w; go("settings", sub); };
-  grid(v, [["users", "المشرفون والحسابات", () => toAdmin("?site=" + w)], ...(w === "halaqa" ? [["mosque", "المساجد والحلقات", open("manage")]] : []),
-    ["key", "حسابات الطلاب", open("accounts")], ["quran", "مسار الحفظ", open("path")], ["star", "معيار المتميزين", open("rank")], ...(w === "institute" ? [["grid", "اسم المعهد", open("center")], ["users", "اسم مشرف المعهد", open("instName")]] : [])]);
+  const inst = w === "institute", open = sub => () => { world = w; go("settings", sub); };
+  head(v, "الأشخاص");
+  grid(v, [["users", "المشرفون", () => toAdmin("?site=" + w)], ["key", inst ? "حسابات طلاب المعهد" : "حسابات طلاب الحلقات", open("accounts")]]);
+  head(v, "التنظيم");
+  grid(v, inst ? [["grid", "دوام المعهد", () => go("settings", "sched", { inst: true, name: "المعهد" })], ["grid", "اسم المعهد", open("center")], ["users", "اسم مشرف المعهد", open("instName")]]
+    : [["mosque", "المساجد والحلقات", open("manage"), "ومنها دوام كل حلقة"]]);
+  head(v, "التعليم");
+  grid(v, [["quran", "مسار الحفظ", open("path")], ["star", "معيار المتميزين", open("rank")]]);
 }
 const viewSetInst = v => viewSetGroup(v, "institute"), viewSetHal = v => viewSetGroup(v, "halaqa");
 function viewSetGen(v) {
   if (!mgr()) return;
-  grid(v, [["users", "الحسابات والموافقات", () => toAdmin("")], ["grid", "النسخ الاحتياطي", setPage("backup")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])]);
+  grid(v, [["users", "كل الحسابات", () => toAdmin(""), "المدراء والمشرفون وصلاحياتهم"], ["grid", "قوائم الأنشطة", setPage("lists")], ["grid", "النسخ الاحتياطي", setPage("backup")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])]);
 }
 function viewSetCc(v) {
   if (me.role !== "admin") return;
@@ -1736,9 +1754,10 @@ async function viewManage(v) {
   const editHalaqa = (x, card) => {
     const nm = h("input", { value: x.name }), sel = h("select", {}, ...ts.map(t => h("option", { value: t.id }, t.name)));
     sel.value = x.teacherUid || "";
+    const sf = schedForm(x.sched);
     const ok = h("button", { class: "btn s" }, "حفظ"), no = h("button", { class: "btn s o" }, "إلغاء");
     card.replaceChildren(h("b", {}, "تعديل الحلقة"), h("label", {}, "الاسم", nm), h("label", {}, "المشرف", sel),
-      h("div", { class: "meta" }, "المسجد: " + (x.mosqueName || "-") + " (لا يتغير). تغيير المشرف ينقل إليه طلاب الحلقة وكل سجلاتها."), h("div", { class: "row" }, ok, no));
+      h("div", { class: "meta" }, "المسجد: " + (x.mosqueName || "-") + " (لا يتغير). تغيير المشرف ينقل إليه طلاب الحلقة وكل سجلاتها."), h("b", {}, "دوام الحلقة"), sf.el, h("div", { class: "row" }, ok, no));
     no.onclick = () => go("settings", "manage");
     ok.onclick = async () => {
       const name = nm.value.trim();
@@ -1747,7 +1766,7 @@ async function viewManage(v) {
       if (!t) return toast("اختر المشرف.");
       ok.disabled = no.disabled = true;
       try {
-        await updateDoc(doc(db, "halaqat", x.id), { name, teacherUid: t.id, teacherName: t.name });
+        await updateDoc(doc(db, "halaqat", x.id), { name, teacherUid: t.id, teacherName: t.name, sched: sf.read() });
         if (name !== x.name) await bulk("students", "halaqaId", x.id, { halaqaName: name });
         if (t.id !== x.teacherUid) for (const col of ["students", "attendance", "follow"]) await bulk(col, "halaqaId", x.id, { halaqaUid: t.id });
         toast("تم تعديل الحلقة"); go("settings", "manage");
@@ -1768,15 +1787,17 @@ async function viewManage(v) {
   const msel = h("select", {}, h("option", { value: "" }, "— اختر المسجد * —"), ...ms.map(m => h("option", { value: m.id }, m.name)));
   const hn = h("input", { placeholder: "اسم الحلقة" });
   const tsel = h("select", {}, h("option", { value: "" }, "— مشرف الحلقة * —"), ...ts.map(t => h("option", { value: t.id }, t.name)));
-  v.append(h("div", { class: "card" }, h("b", {}, "حلقة جديدة"), msel, hn, tsel, h("button", { class: "btn", style: "width:100%;margin-top:10px", onclick: () => {
+  const nf = schedForm();
+  v.append(h("div", { class: "card" }, h("b", {}, "حلقة جديدة"), msel, hn, tsel, h("div", { style: "margin-top:10px;font-weight:700" }, "دوام الحلقة (اختياري)"), nf.el, h("button", { class: "btn", style: "width:100%;margin-top:10px", onclick: () => {
     const m = ms.find(x => x.id === msel.value);
     if (!m) return toast("اختر المسجد أولًا.");
     if (hn.value.trim().length < 2) return toast("اكتب اسم الحلقة.");
     if (!tsel.value) return toast("اختر مشرف الحلقة.");
-    run(() => addDoc(collection(db, "halaqat"), { mosqueId: m.id, mosqueName: m.name, name: hn.value.trim(), teacherUid: tsel.value, teacherName: tsel.options[tsel.selectedIndex].text, suspended: false, createdAt: serverTimestamp() }), "تمت إضافة الحلقة");
+    run(() => addDoc(collection(db, "halaqat"), { mosqueId: m.id, mosqueName: m.name, name: hn.value.trim(), teacherUid: tsel.value, teacherName: tsel.options[tsel.selectedIndex].text, suspended: false, sched: nf.read(), createdAt: serverTimestamp() }), "تمت إضافة الحلقة");
   } }, "إضافة حلقة")));
   hs.forEach(x => v.append(h("div", { class: "card" }, h("b", {}, hlq(x.name) + (x.suspended ? " (موقوفة)" : "")),
     h("div", { class: "meta" }, (x.mosqueName || "بدون مسجد") + " · " + (x.teacherName || "-")),
+    h("div", { class: "meta" }, dayNames(x.sched)),
     h("div", { class: "row" },
       h("button", { class: "btn s o", onclick: e => editHalaqa(x, e.target.closest(".card")) }, "تعديل"),
       h("button", { class: "btn s o", onclick: () => run(() => updateDoc(doc(db, "halaqat", x.id), { suspended: !x.suspended }), x.suspended ? "أُعيد تشغيل الحلقة" : "أُوقفت الحلقة") }, x.suspended ? "إعادة تشغيل" : "إيقاف"),
