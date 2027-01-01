@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.01-109"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-110"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -1774,7 +1774,10 @@ async function viewManage(v) {
     };
   };
   const mn = h("input", { placeholder: "اسم المسجد" }), ar = h("input", { placeholder: "الحي (اختياري)" });
-  v.append(h("div", { class: "card" }, h("b", {}, "مسجد جديد"), mn, ar, h("button", { class: "btn", style: "width:100%;margin-top:10px", onclick: () => {
+  /* نموذجا الإضافة يظهران عند الضغط على زرّيهما */
+  const adder = label => { const box = h("div"); box.hidden = true; v.append(h("button", { class: "btn", style: "width:100%;margin-bottom:12px", onclick: () => { box.hidden = !box.hidden; } }, label), box); return box; };
+  const mbox = adder("إضافة مسجد جديد"), hbox = adder("إضافة حلقة جديدة");
+  mbox.append(h("div", { class: "card" }, h("b", {}, "مسجد جديد"), mn, ar, h("button", { class: "btn", style: "width:100%;margin-top:10px", onclick: () => {
     if (mn.value.trim().length < 2) return toast("اكتب اسم المسجد.");
     run(() => addDoc(collection(db, "mosques"), { name: mn.value.trim(), area: ar.value.trim(), createdAt: serverTimestamp() }), "تمت إضافة المسجد");
   } }, "إضافة مسجد")));
@@ -1788,7 +1791,7 @@ async function viewManage(v) {
   const hn = h("input", { placeholder: "اسم الحلقة" });
   const tsel = h("select", {}, h("option", { value: "" }, "— مشرف الحلقة * —"), ...ts.map(t => h("option", { value: t.id }, t.name)));
   const nf = schedForm();
-  v.append(h("div", { class: "card" }, h("b", {}, "حلقة جديدة"), msel, hn, tsel, h("div", { style: "margin-top:10px;font-weight:700" }, "دوام الحلقة (اختياري)"), nf.el, h("button", { class: "btn", style: "width:100%;margin-top:10px", onclick: () => {
+  hbox.append(h("div", { class: "card" }, h("b", {}, "حلقة جديدة"), msel, hn, tsel, h("div", { style: "margin-top:10px;font-weight:700" }, "دوام الحلقة (اختياري)"), nf.el, h("button", { class: "btn", style: "width:100%;margin-top:10px", onclick: () => {
     const m = ms.find(x => x.id === msel.value);
     if (!m) return toast("اختر المسجد أولًا.");
     if (hn.value.trim().length < 2) return toast("اكتب اسم الحلقة.");
