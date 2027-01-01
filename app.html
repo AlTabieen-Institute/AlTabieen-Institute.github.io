@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.01-113"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-114"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -224,6 +224,24 @@ details.acc{margin-bottom:10px}details.acc>summary{display:block;list-style:none
 .sh-day{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
 .sh-day input[type=time],.sh-day select{width:100%!important;min-width:0;margin:0;padding:6px;min-height:42px;font-size:.85rem}
 .sh-day.one>select{grid-column:span 2}
+.tp-seg{display:flex;margin:12px 0;border:1.5px solid var(--g);border-radius:14px;overflow:hidden;background:var(--surf)}
+.tp-seg:empty{display:none}
+.tp-seg button{flex:1;min-height:46px;border:0;background:transparent;color:var(--g);font:inherit;font-weight:700;cursor:pointer}
+.tp-seg button.on{background:var(--g);color:#fff}
+.row.tp-chips{flex-wrap:nowrap;overflow-x:auto;gap:8px}
+.row.tp-chips button.btn{flex:none;border:1.5px solid var(--g);border-radius:12px}
+.tp-card{padding:12px}
+.tp-head{display:flex;align-items:center;gap:8px}
+.tp-head>.meta{margin-inline-start:auto}
+.tp-ic{background:var(--g-s);color:var(--g)}
+.tp-row{display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px;cursor:pointer}
+.tp-n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--g-s);color:var(--g);display:flex;align-items:center;justify-content:center;font-weight:700}
+.tp-mid{flex:1;min-width:0}
+.tp-mid b{display:block;overflow-wrap:anywhere;font-size:.95rem}
+.tp-bar{display:block;height:4px;margin-top:5px}
+.tp-bar i{display:block;height:100%;border-radius:4px;background:var(--g);opacity:.4}
+.tp-pc{flex:none;color:var(--g)}
+.tp-ar{flex:none;font-size:1.4rem;opacity:.45}
 .sh-att{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .sh-att span{border-radius:10px;padding:6px 4px;text-align:center;font-size:.86rem;font-weight:700;white-space:nowrap}
 .card.sh-row{padding:11px 10px}
@@ -2556,7 +2574,12 @@ const scopeOf = s => s.world === "institute" ? "institute" : (s.halaqaId || "non
 let topTy = null; /* النوع المعروض في المتميزين */
 /* اسم قابل للضغط: يفتح تحته جدول آخر حفظ وربط ومراجعة */
 function nameRow(r, i) {
-  const out = h("div"), head = h("div", { style: "cursor:pointer;padding:5px 0" }, (i + 1) + ". " + r.text + " ▼");
+  const bar = h("i"); bar.style.width = Math.min(100, +r.sc || 0) + "%";
+  const out = h("div"), head = h("div", { class: "tp-row", role: "button", tabindex: "0" },
+    h("span", { class: "tp-n" }, String(i + 1)),
+    h("span", { class: "tp-mid" }, h("b", {}, r.name + ["  🏆🥇", "  🥈", "  🥉"].concat("")[Math.min(i, 3)]), h("span", { class: "tp-bar" }, bar)),
+    h("b", { class: "tp-pc" }, r.sc === undefined ? "" : r.sc + "%"), h("span", { class: "tp-ar", "aria-hidden": "true" }, "‹"));
+  head.onkeydown = e => { if (e.key === "Enter") head.onclick(); };
   head.onclick = async () => {
     if (out.childNodes.length) return out.replaceChildren();
     out.replaceChildren(empty("جارٍ التحميل…"));
@@ -2582,14 +2605,15 @@ async function showBoards(box, s, fresh) {
     const types = [...(rankCfg(part).merge ? [["all", "الجميع معًا"]] : []), ...BT.filter(([ty]) => on.includes(ty) || ty === "muraja")];
     const P = { names: {}, q: {}, a: {}, prog: {} };
     if (stf) docs.forEach(d => { for (const m in P) Object.assign(P[m], d[m] || {}); });
-    const body = h("div"), tabs = h("div", { class: "row" });
+    const body = h("div"), tabs = h("div", { class: "row tp-chips" });
     const draw = () => {
       if (!types.some(t => t[0] === topTy)) topTy = types[0][0];
       tabs.replaceChildren(...types.map(([ty, lb]) => h("button", { class: "btn s" + (ty === topTy ? "" : " o"), onclick: () => { topTy = ty; draw(); } }, lb)));
       body.replaceChildren(...PERS.map(([per, pl]) => {
         const t = !stf && docs[0] && docs[0][topTy] && docs[0][topTy][per];
-        const rows = stf ? rankList(P, part, topTy, per).map(([id, sc]) => ({ id, text: (P.names[id] || "") + " (" + sc + "%)" })) : t && t.key === k[per] ? t.top.map(x => ({ id: x.id, text: x.name + (x.sc === undefined ? "" : " (" + x.sc + "%)") })) : [];
-        return h("div", { class: "card" }, h("b", {}, pl), ...(rows.length ? rows.map((r, i) => nameRow(r, i)) : [h("div", { class: "meta" }, "لا توجد متابعات.")]));
+        const rows = stf ? rankList(P, part, topTy, per).map(([id, sc]) => ({ id, name: P.names[id] || "", sc })) : t && t.key === k[per] ? t.top.map(x => ({ id: x.id, name: x.name, sc: x.sc })) : [];
+        const title = h("div", { class: "tp-head" }, h("span", { class: "sh-ic tp-ic", "aria-hidden": "true" }, per === "day" ? "◷" : "★"), h("b", {}, pl), rows.length ? "" : h("span", { class: "meta" }, "لا توجد متابعات."));
+        return h("div", { class: "card tp-card" }, title, ...rows.map((r, i) => nameRow(r, i)));
       }));
     };
     draw();
@@ -2629,7 +2653,7 @@ async function viewTop(v) {
   if (!hs.length && !inst) return v.append(empty("لا توجد حلقات."));
   /* أولًا: الحلقات أو المعهد. ثانيًا: الجامع ثم الحلقة */
   let part = inst ? "institute" : "halaqa";
-  const tabs = h("div", { class: "row" }), msel = h("select"), hsel = h("select"), filt = h("div"), box = h("div");
+  const tabs = h("div", { class: "tp-seg" }), msel = h("select"), hsel = h("select"), filt = h("div"), box = h("div");
   const ms = [...new Map(hs.map(x => [x.mosqueId, x.mosqueName])).entries()];
   const all = me.role !== "student"; /* الجمع بين الحلقات يحتاج قراءة النقاط */
   msel.append(...(ms.length > 1 ? [h("option", { value: "" }, "كل الجوامع")] : []), ...ms.map(([id, n]) => h("option", { value: id }, n)));
@@ -2638,7 +2662,7 @@ async function viewTop(v) {
   const fillH = () => { const l = inMosque(); hsel.replaceChildren(...(all && l.length > 1 ? [h("option", { value: "" }, "كل الحلقات")] : []), ...l.map(x => h("option", { value: x.id }, hlq(x.name) + (msel.value ? "" : " — " + x.mosqueName)))); };
   const draw = () => {
     filt.hidden = part !== "halaqa";
-    if (tabs.childNodes.length) [...tabs.children].forEach((t, i) => t.className = "btn s" + ((i === 0) === (part === "institute") ? "" : " o"));
+    if (tabs.childNodes.length) [...tabs.children].forEach((t, i) => t.className = (i === 0) === (part === "institute") ? "on" : "");
     const list = hsel.value ? [hsel.value] : inMosque().map(x => x.id);
     const holder = h("div"); box.replaceChildren(holder); /* نتيجة طلب قديم لا تختلط بالجديد */
     showBoards(holder, part === "institute" ? { world: "institute" } : list.map(id => ({ world: "halaqa", halaqaId: id })));
