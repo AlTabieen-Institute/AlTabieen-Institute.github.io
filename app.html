@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.01-110"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-112"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -221,6 +221,9 @@ details.acc{margin-bottom:10px}details.acc>summary{display:block;list-style:none
 .sh-line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9rem}
 .sh-line>span{min-width:0;overflow-wrap:anywhere}
 .sh-line>b{flex:none}
+.sh-day{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.sh-day input[type=time],.sh-day select{width:100%!important;min-width:0;margin:0;padding:6px;min-height:42px;font-size:.85rem}
+.sh-day.one>select{grid-column:span 2}
 .sh-att{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .sh-att span{border-radius:10px;padding:6px 4px;text-align:center;font-size:.86rem;font-weight:700;white-space:nowrap}
 .card.sh-row{padding:11px 10px}
@@ -745,7 +748,7 @@ function schedForm(sc, inst) {
   });
   const el = h("div", {},
     h("div", { class: "card" }, h("b", {}, "الوقت المعتاد"), ...(inst ? [row("من", from), row("إلى", to)] : [row("الوقت", slot), row("مدة الحلقة بالساعة", dur)])),
-    h("div", { class: "card" }, h("b", {}, "أيام الدوام"), inst ? note("اترك وقت اليوم فارغًا ليأخذ الوقت المعتاد.") : "", ...days.map(d => h("div", { class: "sh-line", style: "align-items:center;flex-wrap:wrap" }, h("label", { style: "display:flex;gap:8px;align-items:center" }, d.on, d.l), h("span", { style: "display:flex;gap:6px" }, ...d.own)))));
+    h("div", { class: "card" }, h("b", {}, "أيام الدوام"), inst ? note("اترك وقت اليوم فارغًا ليأخذ الوقت المعتاد.") : "", inst ? h("div", { class: "sh-day meta" }, h("span"), h("span", {}, "من"), h("span", {}, "إلى")) : "", ...days.map(d => h("div", { class: "sh-day" + (inst ? "" : " one") }, h("label", { style: "display:flex;gap:6px;align-items:center;margin:0;white-space:nowrap" }, d.on, d.l), ...d.own))));
   const read = () => {
     const m = Object.fromEntries(days.filter(d => d.on.checked).map(d => [d.k, inst ? { from: d.own[0].value, to: d.own[1].value } : d.own[0].value]));
     return inst ? { from: from.value, to: to.value, days: m } : { slot: slot.value, dur: +dur.value || 1, days: m };
@@ -1419,7 +1422,7 @@ function viewBackup(v) {
 }
 /* لوحة التحكم: أزرار رئيسية، ولكل منها صفحة خياراتها */
 const toAdmin = q => { sessionStorage.setItem("tb_ret", sub || "1"); location.href = "admin.html" + q; };
-const grid = (v, items) => { const els = items.map(([, lb, fn, d]) => h("button", { class: "btn", style: "width:100%;margin-bottom:12px", onclick: fn }, lb, d ? h("small", { style: "display:block;font-weight:400;opacity:.8;font-size:.76rem" }, d) : "")); v.append(...els); return els; };
+const grid = (v, items) => { const els = items.map(([, lb, fn, d]) => h("button", { class: "btn", style: "width:100%;margin-bottom:12px" + (d ? ";display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px" : ""), onclick: fn }, h("span", {}, lb), d ? h("small", { style: "font-weight:400;opacity:.8;font-size:.72rem;line-height:1.4" }, d) : "")); v.append(...els); return els; };
 const head = (v, t) => v.append(h("div", { style: "margin:6px 2px 8px;font-weight:700;color:var(--g)" }, t));
 const setPage = sub => () => go("settings", sub);
 function viewSettings(v) {
@@ -1427,7 +1430,7 @@ function viewSettings(v) {
   const u = auth.currentUser;
   if (mgr()) {
     const [nb] = grid(v, [["users", "الحسابات الجديدة", () => go("alerts"), "الموافقة على الطلبات"]]);
-    Promise.all([pendingForMe().catch(() => []), canAcc() ? pendingAccounts().catch(() => []) : []]).then(([a, b]) => { const n = a.length + b.length; if (n) nb.prepend("(" + n + ") "); });
+    Promise.all([pendingForMe().catch(() => []), canAcc() ? pendingAccounts().catch(() => []) : []]).then(([a, b]) => { const n = a.length + b.length; if (n) nb.firstChild.prepend("(" + n + ") "); });
     grid(v, [["mosque", "المعهد", setPage("setInst")], ["quran", "الحلقات", setPage("setHal")],
       ["grid", "أوقات الأذان", () => go("settings", "sched")], ["grid", "النظام", setPage("setGen")]]);
   }
