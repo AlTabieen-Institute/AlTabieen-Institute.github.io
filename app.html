@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.01-105"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-106"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -663,14 +663,17 @@ async function viewPlace(v) {
 /* أوقات الدوام */
 const SLOTS = { dhuhr: "بعد الظهر", asr: "بعد العصر", maghrib: "بعد المغرب", isha: "بعد العشاء" }, SDAYS = [["6", "السبت"], ["0", "الأحد"], ["1", "الاثنين"], ["2", "الثلاثاء"], ["3", "الأربعاء"], ["4", "الخميس"], ["5", "الجمعة"]];
 const DEF_IQ = { dhuhr: 20, asr: 20, maghrib: 5, isha: 20, after: 15 };
-/* أوقات الأذان تُحسب تلقائيًا لحماة بتوقيت +3 (الفجر غير مستعمل، العشاء بزاوية 17، العصر بظل المثل) مع تصحيح اختياري بالدقائق */
+/* أوقات الأذان تُحسب تلقائيًا للمحافظة المختارة بتوقيت +3 (الفجر غير مستعمل، العشاء بزاوية 17، العصر بظل المثل) مع تصحيح اختياري بالدقائق */
+const GOVS = { "حماة": [35.132, 36.75], "دمشق": [33.513, 36.292], "ريف دمشق": [33.572, 36.402], "حلب": [36.202, 37.134], "حمص": [34.732, 36.713], "اللاذقية": [35.531, 35.791], "طرطوس": [34.889, 35.887], "إدلب": [35.931, 36.634], "دير الزور": [35.336, 40.141], "الرقة": [35.953, 39.008], "الحسكة": [36.502, 40.748], "درعا": [32.619, 36.102], "السويداء": [32.709, 36.566], "القنيطرة": [33.126, 35.824] };
+const gov = () => GOVS[cfg().gov] ? cfg().gov : "حماة";
+const govFix = () => (cfg().adhanFixBy || {})[gov()] || (gov() === "حماة" && cfg().adhanFix) || {};
 function prayers(iso) {
-  const R = Math.PI / 180, lat = 35.132, n = Date.parse(iso + "T09:00:00Z") / 86400000 + 2440587.5 - 2451545;
+  const R = Math.PI / 180, [lat, lon] = GOVS[gov()], n = Date.parse(iso + "T09:00:00Z") / 86400000 + 2440587.5 - 2451545;
   const g = (357.529 + .98560028 * n) * R, q = (280.459 + .98564736 * n) % 360, L = (q + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * R, e = (23.439 - 36e-8 * n) * R;
   const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)) / R / 15, dec = Math.asin(Math.sin(e) * Math.sin(L));
-  const noon = 12 + 3 - 36.75 / 15 - (((q / 15 - ra) % 24 + 36) % 24 - 12);
+  const noon = 12 + 3 - lon / 15 - (((q / 15 - ra) % 24 + 36) % 24 - 12);
   const ang = alt => Math.acos((Math.sin(alt * R) - Math.sin(lat * R) * Math.sin(dec)) / (Math.cos(lat * R) * Math.cos(dec))) / R / 15;
-  const m = x => Math.round(x * 60), fix = cfg().adhanFix || {};
+  const m = x => Math.round(x * 60), fix = govFix();
   const t = { dhuhr: m(noon) + 1, asr: m(noon + ang(Math.atan(1 / (1 + Math.tan(Math.abs(lat * R - dec)))) / R)), maghrib: m(noon + ang(-.833)) + 2, isha: m(noon + ang(-17)) };
   Object.keys(t).forEach(k => t[k] += +fix[k] || 0);
   return t;
@@ -708,11 +711,15 @@ async function viewSched(v) {
     const iq = { ...DEF_IQ, ...cfg().iqama }, names = { dhuhr: "الإقامة بعد الظهر", asr: "الإقامة بعد العصر", maghrib: "الإقامة بعد المغرب", isha: "الإقامة بعد العشاء", after: "تبدأ الحلقة بعد الإقامة" };
     const inp = Object.fromEntries(Object.keys(names).map(k => [k, num(iq[k])]));
     const hs = (await loadHalaqat()).filter(x => !x.suspended);
-    const LBL = { dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" }, now = prayers(today()), fx_ = cfg().adhanFix || {};
+    const LBL = { dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" }, now = prayers(today()), fx_ = govFix();
     const adj = Object.fromEntries(Object.keys(LBL).map(k => { const x = num(fx_[k] || 0); x.min = "-30"; x.max = "30"; return [k, x]; }));
     const link = (label, a) => hcard(label, "", null, "", () => go("home", "sched", a));
-    v.append(hcard("أوقات الأذان اليوم — حماة", h("div", {}, note("تُحسب تلقائيًا. غيّر التصحيح (بالدقائق، + أو −) فقط إن خالفت أذان مساجدكم."), ...Object.keys(LBL).map(k => row(LBL[k] + " " + clock(now[k]), adj[k]))),
-      [hbtn("حفظ التصحيح", () => save(doc(db, "config", "general"), { adhanFix: Object.fromEntries(Object.keys(adj).map(k => [k, +adj[k].value || 0])) }))]),
+    const gsel = h("select", {}, ...Object.keys(GOVS).map(g => h("option", { value: g }, g)));
+    gsel.value = gov();
+    gsel.onchange = async () => { try { await setDoc(doc(db, "config", "general"), { gov: gsel.value }, { mergeFields: ["gov"] }); delete topDocs["config/general"]; toast("تم الحفظ"); render(); } catch (e) { gsel.value = gov(); toast("تعذر الحفظ (" + (e.code || e.message) + ")"); } };
+    v.append(hcard("المحافظة", gsel),
+      hcard("أوقات الأذان اليوم — " + gov(), h("div", {}, note("تُحسب تلقائيًا. غيّر التصحيح (بالدقائق، + أو −) فقط إن خالفت أذان مساجدكم."), ...Object.keys(LBL).map(k => row(LBL[k] + " " + clock(now[k]), adj[k]))),
+      [hbtn("حفظ التصحيح", () => save(doc(db, "config", "general"), { adhanFixBy: { ...cfg().adhanFixBy, [gov()]: Object.fromEntries(Object.keys(adj).map(k => [k, +adj[k].value || 0])) } }))]),
       hcard("الإقامة (بالدقائق)", h("div", {}, ...Object.keys(names).map(k => row(names[k], inp[k]))),
       [hbtn("حفظ", () => save(doc(db, "config", "general"), { iqama: Object.fromEntries(Object.keys(names).map(k => [k, +inp[k].value || 0])) }))]),
       link("المعهد", { inst: true, name: "المعهد" }), ...hs.map(x => link(hlq(x.name) + " — " + (x.mosqueName || ""), { id: x.id, name: hlq(x.name) })));
