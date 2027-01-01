@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.01-108"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-109"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -1428,8 +1428,8 @@ function viewSettings(v) {
   if (mgr()) {
     const [nb] = grid(v, [["users", "الحسابات الجديدة", () => go("alerts"), "الموافقة على الطلبات"]]);
     Promise.all([pendingForMe().catch(() => []), canAcc() ? pendingAccounts().catch(() => []) : []]).then(([a, b]) => { const n = a.length + b.length; if (n) nb.prepend("(" + n + ") "); });
-    grid(v, [["mosque", "المعهد", setPage("setInst"), "المشرفون والطلاب والدوام والتعليم"], ["quran", "الحلقات", setPage("setHal"), "المساجد والحلقات والمشرفون والتعليم"],
-      ["grid", "أوقات الأذان", () => go("settings", "sched"), "المحافظة والأذان والإقامة"], ["grid", "النظام", setPage("setGen"), "كل الحسابات والنسخ الاحتياطي"]]);
+    grid(v, [["mosque", "المعهد", setPage("setInst")], ["quran", "الحلقات", setPage("setHal")],
+      ["grid", "أوقات الأذان", () => go("settings", "sched")], ["grid", "النظام", setPage("setGen")]]);
   }
   head(v, "حسابي");
   if (u && u.providerData.some(p => p.providerId === "password")) grid(v, [["key", "تغيير كلمة المرور", setPage("setPass")]]);
@@ -1444,14 +1444,14 @@ function viewSetGroup(v, w) {
   grid(v, [["users", "المشرفون", () => toAdmin("?site=" + w)], ["key", inst ? "حسابات طلاب المعهد" : "حسابات طلاب الحلقات", open("accounts")]]);
   head(v, "التنظيم");
   grid(v, inst ? [["grid", "دوام المعهد", () => go("settings", "sched", { inst: true, name: "المعهد" })], ["grid", "اسم المعهد", open("center")], ["users", "اسم مشرف المعهد", open("instName")]]
-    : [["mosque", "المساجد والحلقات", open("manage"), "ومنها دوام كل حلقة"]]);
+    : [["mosque", "المساجد والحلقات", open("manage")]]);
   head(v, "التعليم");
   grid(v, [["quran", "مسار الحفظ", open("path")], ["star", "معيار المتميزين", open("rank")]]);
 }
 const viewSetInst = v => viewSetGroup(v, "institute"), viewSetHal = v => viewSetGroup(v, "halaqa");
 function viewSetGen(v) {
   if (!mgr()) return;
-  grid(v, [["users", "كل الحسابات", () => toAdmin(""), "المدراء والمشرفون وصلاحياتهم"], ["grid", "قوائم الأنشطة", setPage("lists")], ["grid", "النسخ الاحتياطي", setPage("backup")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])]);
+  grid(v, [["users", "كل الحسابات", () => toAdmin("")], ["grid", "قوائم الأنشطة", setPage("lists")], ["grid", "النسخ الاحتياطي", setPage("backup")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])]);
 }
 function viewSetCc(v) {
   if (me.role !== "admin") return;
