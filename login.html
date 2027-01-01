@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.01-116"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-118"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -214,6 +214,7 @@ addEventListener("beforeinstallprompt",sync);
 addEventListener("appinstalled",function(){p=null;sync()});
 addEventListener("DOMContentLoaded",sync);
 })();</script>
+<style>body.auth-page{box-sizing:border-box;padding-bottom:48px}</style>
 </head>
 <body class="auth-page">
 <div id="boot"><span class="hg"><svg viewBox="0 0 100 100" width="1em" height="1em" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="45"/><circle class="arc" cx="50" cy="50" r="45"/><g class="gl"><path class="sand top" d="M37 31h26C61 40 52 44 50 49 48 44 39 40 37 31z"/><path class="sand bot" d="M34 75c2-10 10-14 16-16 6 2 14 6 16 16z"/><path class="drip" d="M50 49v24"/><path class="frame" d="M30 22h40M30 78h40M34 23c0 15 14 19 14 27S34 62 34 77M66 23c0 15-14 19-14 27s14 12 14 27"/></g></svg></span><div id="bootMsg">انتظر التحميل…</div></div>
@@ -265,7 +266,6 @@ addEventListener("DOMContentLoaded",sync);
     </section>
 
   <a class="back-home" href="index.html">الصفحة الرئيسية</a>
-  <p style="text-align:center;font-size:.74rem;color:#fff;opacity:.7;margin:10px 0 14px;position:relative">تصميم وبرمجة: <a href="https://www.facebook.com/feras.alkadour1" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">فراس القدور</a></p>
 </div>
 
 <script type="module">
@@ -383,5 +383,6 @@ onAuthStateChanged(auth, async user => {
   }
 });
 </script>
+<p style="position:absolute;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:0;right:0;margin:0;text-align:center;font-size:.76rem;color:#fff;opacity:.75">تصميم وبرمجة: <a href="https://www.facebook.com/feras.alkadour1" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">فراس القدور</a></p>
 </body>
 </html>
