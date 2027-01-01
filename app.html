@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.01-122"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.01-123"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -424,18 +424,18 @@ const face = (size, ring) => { const d = h("div", { style: "width:" + size + "px
 async function studentHome(v) {
   const wait = empty("جارٍ التحميل…"); v.append(wait);
   let s, recs = [];
+  /* عند الفتح: هذا الشهر والسابق فقط، والأقدم يُجلب عند طلبه */
+  const pm = new Date(today().slice(0, 7) + "-01T12:00:00Z"); pm.setUTCMonth(pm.getUTCMonth() - 1);
+  const fromIso = pm.toISOString().slice(0, 10), fromKey = +fromIso.replace(/-/g, "");
+  let full = false;
+  const attQ = () => query(collection(db, "attendance"), where("studentId", "==", s.id));
+  const recent = async (q, cond) => { try { return await getDocs(query(q, cond)); } catch (e) { console.warn(e); if (e.code === "resource-exhausted") throw e; return getDocs(q); } };
+  const rows = r => r.docs.map(d => d.data());
+  const loadAll = async () => { if (full) return; const [f, a] = await Promise.all([getDocs(fq(s.id, s)), getDocs(attQ())]); recs = rows(f).sort(newer); att = rows(a); full = true; };
   try {
     const [studs] = await Promise.all([loadStudents(), loadPaths(), fetchTop("config", "general").catch(() => {})]);
     s = studs[0];
-    /* عند الفتح: هذا الشهر والسابق فقط، والأقدم يُجلب عند طلبه */
-    const pm = new Date(today().slice(0, 7) + "-01T12:00:00Z"); pm.setUTCMonth(pm.getUTCMonth() - 1);
-    const fromIso = pm.toISOString().slice(0, 10), fromKey = +fromIso.replace(/-/g, "");
-    let full = false;
-    const attQ = () => query(collection(db, "attendance"), where("studentId", "==", s.id));
-    const recent = async (q, cond) => { try { return await getDocs(query(q, cond)); } catch (e) { console.warn(e); if (e.code === "resource-exhausted") throw e; return getDocs(q); } };
-    const rows = r => r.docs.map(d => d.data());
     if (s) recs = rows(await recent(fq(s.id, s), where("dayKey", ">=", fromKey))).sort(newer);
-    const loadAll = async () => { if (full) return; const [f, a] = await Promise.all([getDocs(fq(s.id, s)), getDocs(attQ())]); recs = rows(f).sort(newer); att = rows(a); full = true; };
     if (s && !recs.length) { recs = rows(await getDocs(fq(s.id, s))).sort(newer); }
   } catch (e) { wait.textContent = "تعذر التحميل."; return; }
   if (!wait.isConnected) return;
