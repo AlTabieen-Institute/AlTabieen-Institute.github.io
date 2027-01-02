@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-134"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-135"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -303,7 +303,7 @@ addEventListener("DOMContentLoaded",sync);
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getCountFromServer as fs_getCountFromServer, getFirestore, doc, getDoc as fs_getDoc, getDocs as fs_getDocs, addDoc as fs_addDoc, setDoc as fs_setDoc, updateDoc as fs_updateDoc, deleteDoc as fs_deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch as fs_writeBatch, runTransaction as fs_runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { deleteField, getCountFromServer as fs_getCountFromServer, getFirestore, doc, getDoc as fs_getDoc, getDocs as fs_getDocs, addDoc as fs_addDoc, setDoc as fs_setDoc, updateDoc as fs_updateDoc, deleteDoc as fs_deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch as fs_writeBatch, runTransaction as fs_runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 /* ---------- عدّاد القراءات (للاختبار) والحفظ المؤقت ---------- */
 const memo = new Map();
 const cached = async (key, ms, load) => { const hit = memo.get(key); if (hit && Date.now() - hit.at < ms) return hit.val; const val = await load(); memo.set(key, { at: Date.now(), val }); return val; };
@@ -324,9 +324,48 @@ const getDoc = async ref => { const r = await fs_getDoc(ref); if (!r.metadata.fr
 const getDocs = async q => { const r = await fs_getDocs(q); if (!r.metadata.fromCache) countRead(q, Math.max(1, r.size)); return r; };
 const getCountFromServer = async q => { const r = await fs_getCountFromServer(q); countRead(q, Math.max(1, Math.ceil(r.data().count / 1000))); return r; };
 const write = fn => async (...a) => { memo.clear(); try { return await fn(...a); } finally { memo.clear(); } };
-const addDoc = write(fs_addDoc), setDoc = write(fs_setDoc), updateDoc = write(fs_updateDoc), deleteDoc = write(fs_deleteDoc);
-const writeBatch = db_ => { const b = fs_writeBatch(db_), commit = b.commit.bind(b); b.commit = write(commit); return b; };
-const runTransaction = write((db_, fn, o) => fs_runTransaction(db_, t => fn({ get: async ref => { const r = await t.get(ref); countRead(ref, 1); return r; }, set: (...a) => t.set(...a), update: (...a) => t.update(...a), delete: (...a) => t.delete(...a) }), o));
+/* ---------- المستند الشهري months/{طالب}_{شهر}: نسخة مجمعة تُكتب مع كل حضور ومتابعة في الدفعة نفسها ---------- */
+const mirrored = ref => /^(attendance|follow)\//.test(ref.path || "");
+async function monthWrites(ops) {
+  const docs = new Map();
+  for (const [kind, ref, data] of ops) {
+    if (!mirrored(ref)) continue;
+    const [col, id] = ref.path.split("/"), att = col === "attendance";
+    let rec = kind === "set" ? data : null;
+    /* التعديل والحذف لا يحملان السجل كاملًا */
+    if (kind === "update" || (kind === "delete" && !att)) { const old = (await getDoc(ref)).data(); if (!old) continue; rec = { ...old, ...(data || {}) }; }
+    const sid = att ? id.slice(id.indexOf("_") + 1) : rec.studentId;
+    const date = att ? id.slice(0, id.indexOf("_")) : (rec.date || String(rec.dayKey).replace(/^(\d{4})(\d\d)(\d\d)$/, "$1-$2-$3"));
+    if (!sid || !date) continue;
+    const month = +date.slice(0, 7).replace("-", ""), key = sid + "_" + month;
+    const m = docs.get(key) || { studentId: sid, month };
+    if (rec) for (const f of ["ownerUid", "halaqaUid", "siteId"]) if (typeof rec[f] === "string") m[f] = rec[f];
+    const slot = att ? "a" : "f", item = att ? date : id;
+    (m[slot] = m[slot] || {})[item] = kind === "delete" ? deleteField() : { ...rec };
+    docs.set(key, m);
+  }
+  return [...docs];
+}
+const monthFail = e => { console.warn("المستند الشهري", e); try { localStorage.setItem("tb_month_err", new Date().toISOString().slice(0, 16) + " " + (e.code || e.message)); } catch (x) {} };
+async function commitWithMonths(db_, ops) {
+  const build = months => { const b = fs_writeBatch(db_); for (const [kind, ref, data, opt] of ops) kind === "delete" ? b.delete(ref) : kind === "update" ? b.update(ref, data) : opt ? b.set(ref, data, opt) : b.set(ref, data); for (const [key, m] of months) b.set(doc(db_, "months", key), m, { merge: true }); return b; };
+  let months = [];
+  try { months = await monthWrites(ops); } catch (e) { monthFail(e); }
+  /* لا يتعطل الحفظ الأصلي أبدًا بسبب المستند الشهري */
+  if (!months.length || ops.length + months.length > 490) { await build([]).commit(); if (months.length) try { for (let i = 0; i < months.length; i += 400) { const b = fs_writeBatch(db_); months.slice(i, i + 400).forEach(([k, m]) => b.set(doc(db_, "months", k), m, { merge: true })); await b.commit(); } } catch (e) { monthFail(e); } return; }
+  try { await build(months).commit(); } catch (e) { if (e.code !== "permission-denied") throw e; monthFail(e); await build([]).commit(); }
+}
+const addDoc = write(async (c, data) => { if (c.path !== "follow" && c.path !== "attendance") return fs_addDoc(c, data); const ref = doc(c); await commitWithMonths(c.firestore, [["set", ref, data]]); return ref; });
+const setDoc = write((ref, data, opt) => mirrored(ref) ? commitWithMonths(ref.firestore, [["set", ref, data, opt]]) : opt ? fs_setDoc(ref, data, opt) : fs_setDoc(ref, data));
+const updateDoc = write((ref, ...a) => mirrored(ref) ? commitWithMonths(ref.firestore, [["update", ref, a[0]]]) : fs_updateDoc(ref, ...a));
+const deleteDoc = write(ref => mirrored(ref) ? commitWithMonths(ref.firestore, [["delete", ref]]) : fs_deleteDoc(ref));
+const writeBatch = db_ => { const ops = []; const b = { set: (r, d, o) => { ops.push(["set", r, d, o]); return b; }, update: (r, d) => { ops.push(["update", r, d]); return b; }, delete: r => { ops.push(["delete", r]); return b; }, commit: write(() => commitWithMonths(db_, ops)) }; return b; };
+const runTransaction = write((db_, fn, o) => fs_runTransaction(db_, async t => {
+  const sets = [];
+  const out = await fn({ get: async ref => { const r = await t.get(ref); countRead(ref, 1); return r; }, set: (...a) => { if (mirrored(a[0])) sets.push(["set", a[0], a[1]]); return t.set(...a); }, update: (...a) => t.update(...a), delete: r => { if (mirrored(r) && r.path.startsWith("attendance/")) sets.push(["delete", r]); return t.delete(r); } });
+  for (const [k, m] of await monthWrites(sets)) t.set(doc(db_, "months", k), m, { merge: true });
+  return out;
+}, o));
 
 const app = initializeApp({
   apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
@@ -1581,26 +1620,27 @@ function recountTool(v) {
   } }, "إعادة حساب المحصلات");
   box.append(btn, last); setTimeout(() => v.append(box), 0); show();
 }
-/* مؤقت لمرحلة الاختبار: حذف السجلات التجريبية، مع إبقاء الطلاب والحلقات والمساجد والحسابات والإعدادات */
-function wipeTool(v) {
-  const COLS = [["attendance", "الحضور"], ["follow", "المتابعات"], ["points", "النقاط"], ["tops", "المتميزون"], ["requests", "الطلبات"]];
+/* يبني المستندات الشهرية من السجلات الأصلية للشهر الحالي ويذكر ما كان مختلفًا */
+function monthTool(v) {
   const state = h("div", { class: "meta", style: "margin-top:6px" });
-  const btn = h("button", { class: "btn o", style: "width:100%;color:var(--err);border-color:var(--err)", onclick: async () => {
-    if ((prompt("سيُحذف نهائيًا: الحضور والمتابعات والنقاط والمتميزون والطلبات.\nخذ نسخة احتياطية أولًا.\nللتأكيد اكتب: حذف") || "").trim() !== "حذف") return;
-    btn.disabled = true;
-    const report = [];
-    for (const [c, label] of COLS) {
-      state.textContent = "جارٍ حذف " + label + "…";
-      try {
-        const docs = (await getDocs(collection(db, c))).docs;
-        for (let i = 0; i < docs.length; i += 400) { const b = writeBatch(db); docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); }
-        report.push(label + ": " + docs.length);
-      } catch (e) { console.warn(e); report.push(label + ": تعذر (" + (e.code || e.message) + ")"); }
-    }
-    for (const k of Object.keys(topDocs)) delete topDocs[k];
-    state.textContent = "انتهى — " + report.join("، ");
+  let err = ""; try { err = localStorage.getItem("tb_month_err") || ""; } catch (e) {}
+  if (err) state.textContent = "آخر تعذر: " + err;
+  const btn = h("button", { class: "btn o", style: "width:100%", onclick: async () => {
+    btn.disabled = true; state.textContent = "جارٍ المطابقة…";
+    try {
+      const month = Math.floor(dayKey() / 100), from = today().slice(0, 7) + "-01";
+      const rows = async (c, f, x) => (await getDocs(query(collection(db, c), where(f, ">=", x)))).docs;
+      const att = await rows("attendance", "date", from), fol = await rows("follow", "dayKey", month * 100 + 1);
+      const want = new Map((await monthWrites([...att, ...fol].map(d => ["set", d.ref, d.data()]))));
+      const have = new Map((await getDocs(query(collection(db, "months"), where("month", "==", month)))).docs.map(d => [d.id, d.data()]));
+      const sig = m => Object.keys((m || {}).a || {}).sort().map(k => k + m.a[k].status).join() + "|" + Object.keys((m || {}).f || {}).sort().map(k => k + m.f[k].grade).join();
+      const bad = [...new Set([...want.keys(), ...have.keys()])].filter(k => sig(want.get(k)) !== sig(have.get(k)));
+      for (let i = 0; i < bad.length; i += 400) { const b = fs_writeBatch(db); bad.slice(i, i + 400).forEach(k => want.has(k) ? b.set(doc(db, "months", k), want.get(k)) : b.delete(doc(db, "months", k))); await b.commit(); }
+      try { localStorage.removeItem("tb_month_err"); } catch (e) {}
+      state.textContent = "حضور: " + att.length + "، متابعات: " + fol.length + "، مستندات: " + want.size + " — " + (bad.length ? "أُصلح المختلف: " + bad.length : "كلها متطابقة");
+    } catch (e) { console.warn(e); state.textContent = "تعذرت المطابقة (" + (e.code || e.message) + ")"; }
     btn.disabled = false;
-  } }, "حذف البيانات التجريبية");
+  } }, "مطابقة المستندات الشهرية");
   v.append(h("div", { class: "card", style: "margin-top:14px" }, btn, state));
 }
 function readsTool(v) {
@@ -1621,7 +1661,7 @@ function readsTool(v) {
 }
 function viewSetGen(v) {
   if (!mgr()) return;
-  if (me.role === "admin") { recountTool(v); setTimeout(() => { readsTool(v); wipeTool(v); }, 0); }
+  if (me.role === "admin") { recountTool(v); setTimeout(() => { readsTool(v); monthTool(v); }, 0); }
   grid(v, [["users", "كل الحسابات", () => toAdmin(""), "المدراء والمشرفون وصلاحياتهم"], ["grid", "قوائم الأنشطة", setPage("lists")], ["grid", "النسخ الاحتياطي", setPage("backup")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])]);
 }
 function viewSetCc(v) {
