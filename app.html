@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-138"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-139"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -305,7 +305,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { deleteField, getCountFromServer as fs_getCountFromServer, getFirestore, doc, getDoc as fs_getDoc, getDocs as fs_getDocs, addDoc as fs_addDoc, setDoc as fs_setDoc, updateDoc as fs_updateDoc, deleteDoc as fs_deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch as fs_writeBatch, runTransaction as fs_runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 /* ---------- عدّاد القراءات (للاختبار) والحفظ المؤقت ---------- */
-const memo = new Map();
+const memo = new Map(), totals = new Map();
 const cached = async (key, ms, load) => { const hit = memo.get(key); if (hit && Date.now() - hit.at < ms) return hit.val; const val = await load(); memo.set(key, { at: Date.now(), val }); return val; };
 const dayStamp = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
 const readLog = () => { try { return JSON.parse(localStorage.getItem("tb_reads") || "{}"); } catch (e) { return {}; } };
@@ -347,13 +347,35 @@ async function monthWrites(ops) {
   return [...docs];
 }
 const monthFail = e => { console.warn("المستند الشهري", e); try { localStorage.setItem("tb_month_err", new Date().toISOString().slice(0, 16) + " " + (e.code || e.message)); } catch (x) {} };
+async function dayWrites(ops) {
+  const docs = new Map(), scopeKey = r => r.world === "institute" ? "institute" : r.halaqaId || "";
+  const put = (rec, value) => {
+    const scope = scopeKey(rec); if (!scope || !rec.date) return;
+    const key = rec.date + "_" + scope, d = docs.get(key) || { date: rec.date, scope, siteId: rec.siteId || "", halaqaUid: rec.halaqaUid || "", m: {} };
+    d.m[rec.studentId] = value; docs.set(key, d);
+  };
+  for (const [kind, ref, data] of ops) {
+    if (!/^attendance\//.test(ref.path || "")) continue;
+    if (kind === "set") { put(data, data.status); continue; }
+    const old = (await getDoc(ref)).data(); if (!old) continue;
+    if (kind === "delete") { put(old, deleteField()); continue; }
+    const now = { ...old, ...data };
+    if (scopeKey(old) !== scopeKey(now)) put(old, deleteField());
+    put(now, now.status);
+  }
+  return [...docs];
+}
 async function commitWithMonths(db_, ops) {
-  const build = months => { const b = fs_writeBatch(db_); for (const [kind, ref, data, opt] of ops) kind === "delete" ? b.delete(ref) : kind === "update" ? b.update(ref, data) : opt ? b.set(ref, data, opt) : b.set(ref, data); for (const [key, m] of months) b.set(doc(db_, "months", key), m, { merge: true }); return b; };
-  let months = [];
-  try { months = await monthWrites(ops); } catch (e) { monthFail(e); }
-  /* لا يتعطل الحفظ الأصلي أبدًا بسبب المستند الشهري */
-  if (!months.length || ops.length + months.length > 490) { await build([]).commit(); if (months.length) try { for (let i = 0; i < months.length; i += 400) { const b = fs_writeBatch(db_); months.slice(i, i + 400).forEach(([k, m]) => b.set(doc(db_, "months", k), m, { merge: true })); await b.commit(); } } catch (e) { monthFail(e); } return; }
-  try { await build(months).commit(); } catch (e) { if (e.code !== "permission-denied") throw e; monthFail(e); await build([]).commit(); }
+  const build = extra => { const b = fs_writeBatch(db_); for (const [kind, ref, data, opt] of ops) kind === "delete" ? b.delete(ref) : kind === "update" ? b.update(ref, data) : opt ? b.set(ref, data, opt) : b.set(ref, data); for (const [col, key, m] of extra) b.set(doc(db_, col, key), m, { merge: true }); return b; };
+  let months = [], days = [];
+  try { months = (await monthWrites(ops)).map(x => ["months", ...x]); days = (await dayWrites(ops)).map(x => ["days", ...x]); } catch (e) { monthFail(e); }
+  /* لا يتعطل الحفظ الأصلي أبدًا بسبب المستندات المجمعة */
+  const all = [...months, ...days];
+  if (ops.length + all.length > 490) { await build([]).commit(); try { for (let i = 0; i < all.length; i += 400) { const b = fs_writeBatch(db_); all.slice(i, i + 400).forEach(([c, k, m]) => b.set(doc(db_, c, k), m, { merge: true })); await b.commit(); } } catch (e) { monthFail(e); } return; }
+  for (const extra of days.length ? [all, months] : [all]) {
+    try { return await build(extra).commit(); } catch (e) { if (e.code !== "permission-denied" || !extra.length) throw e; monthFail(e); }
+  }
+  await build([]).commit();
 }
 const addDoc = write(async (c, data) => { if (c.path !== "follow" && c.path !== "attendance") return fs_addDoc(c, data); const ref = doc(c); await commitWithMonths(c.firestore, [["set", ref, data]]); return ref; });
 const setDoc = write((ref, data, opt) => mirrored(ref) ? commitWithMonths(ref.firestore, [["set", ref, data, opt]]) : opt ? fs_setDoc(ref, data, opt) : fs_setDoc(ref, data));
@@ -730,13 +752,18 @@ async function staffHome(box) {
     const eq = (k, x) => where(k, "==", x), scope = me.role === "supervisor" ? sites().map(x => [eq("siteId", x)]) : [[]];
     const sum = async fn => (await Promise.all(scope.map(fn))).reduce((a, b) => a + b, 0);
     const susp = (await Promise.all(scope.map(w => getDocs(query(collection(db, "students"), ...w, eq("suspended", true)))))).flatMap(r => r.docs.map(d => d.data()));
-    const num = async (w, test) => Math.max(0, await count("students", ...w) - susp.filter(test).length), day = eq("date", today());
+    const total_ = async (key, w) => { const k = "tot:" + me.uid + ":" + key, hit = totals.get(k); if (hit && Date.now() - hit.at < 300000) return hit.n; const n = await count("students", ...w); totals.set(k, { at: Date.now(), n }); return n; };
+    const num = async (key, w, test) => Math.max(0, await total_(key, w) - susp.filter(test).length), day = eq("date", today());
+    /* الملخصات اليومية: مستند لكل حلقة سجلت اليوم. وإن تعذرت يُعدّ من سجلات الحضور */
+    let dd = null;
+    try { dd = (await Promise.all(scope.map(w => getDocs(query(collection(db, "days"), ...w, day))))).flatMap(r => r.docs.map(d => d.data())); } catch (e) { console.warn(e); }
+    const marks = test => (dd || []).filter(test).flatMap(d => Object.values(d.m || {}));
     const list = allH.filter(x => !x.suspended).map(x => ({ id: x.id, short: hlq(x.name), sc: x.sched, name: [hlq(x.name), x.mosqueName].filter(Boolean).join(" — "), w: [eq("siteId", x.mosqueId), eq("halaqaId", x.id)], test: s => s.halaqaId === x.id }));
     if (mgr() || sites().includes("institute")) list.push({ name: "المعهد", short: "المعهد", inst: true, sc: cfg().instSched, w: [eq("siteId", "institute")], test: s => s.siteId === "institute" });
     const [rowsAll, byStatus, total] = await Promise.all([
-      Promise.all(list.map(async g => { const [t, n] = await Promise.all([num(g.w, g.test), count("attendance", ...g.w, day)]); return { ...g, t, n, late: isLate(g.sc, g.inst) }; })),
-      Promise.all(["present", "absent", "late", "excused"].map(async k => Array(await sum(w => count("attendance", ...w, day, eq("status", k)))).fill({ status: k }))),
-      sum(w => count("students", ...w))]);
+      Promise.all(list.map(async g => { const [t, n] = await Promise.all([num(g.id || "institute", g.w, g.test), dd ? marks(d => d.scope === (g.id || "institute")).length : count("attendance", ...g.w, day)]); return { ...g, t, n, late: isLate(g.sc, g.inst) }; })),
+      Promise.all(["present", "absent", "late", "excused"].map(async k => Array(dd ? marks(() => true).filter(x => x === k).length : await sum(w => count("attendance", ...w, day, eq("status", k)))).fill({ status: k }))),
+      (async () => (await Promise.all(scope.map((w, i) => total_("all" + i, w)))).reduce((a, b) => a + b, 0))()]);
     const rows = rowsAll.filter(g => g.t).sort((a, b) => a.n / a.t - b.n / b.t), nStud = Math.max(0, total - susp.length);
     const line = (name, value, bad) => h("div", { class: "sh-line" }, h("span", {}, name), h("b", { style: bad ? "color:var(--err)" : "" }, value));
     const hRows = list => list.map(r => { const el = line(r.name, r.n ? r.n + " / " + r.t : r.late ? "لم يُسجل" : "—", !r.n && r.late); return r.inst && !mgr() ? el : tapable(el, () => go("home", "sched", { id: r.id, inst: r.inst, name: r.short })); });
@@ -747,7 +774,7 @@ async function staffHome(box) {
     const top = hcard("المتميزون", "", [hbtn("عرض المتميزين", () => go("services", "top"), true)]);
     if (!mgr()) return box.replaceChildren(hcard("الحلقات", rows.length ? h("div", {}, ...hRows(rows)) : note("لا يوجد طلاب بعد"), [hbtn("المواظبة", () => go("services", "attendance"), true)]), asks, stats,
       top, hcard("الطلاب", note("عدد الطلاب: " + nStud), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)])), keep();
-    const at = await Promise.all([{ id: "institute", name: "المعهد" }, ...ms].map(async m => { const w = [eq("siteId", m.id)], [all, here] = await Promise.all([num(w, s => s.siteId === m.id), count("attendance", ...w, day, where("status", "in", ["present", "late"]))]); return { m, all, here }; }));
+    const at = await Promise.all([{ id: "institute", name: "المعهد" }, ...ms].map(async m => { const w = [eq("siteId", m.id)], [all, here] = await Promise.all([num("site:" + m.id, w, s => s.siteId === m.id), dd ? marks(d => d.siteId === m.id).filter(x => x === "present" || x === "late").length : count("attendance", ...w, day, where("status", "in", ["present", "late"]))]); return { m, all, here }; }));
     const places = at.map(({ m, all, here }) => tapable(line(m.name + " ‹", all ? "حضر " + here + " من " + all : "لا طلاب"), () => go("home", "place", { id: m.id, name: m.name })));
     const late = rows.filter(r => !r.n && r.late);
     box.replaceChildren(...(me.role === "admin" ? [asks] : []),
@@ -1654,6 +1681,13 @@ function monthTool(v) {
       const bad = [...new Set([...want.keys(), ...have.keys()])].filter(k => sig(want.get(k)) !== sig(have.get(k)));
       for (let i = 0; i < bad.length; i += 400) { const b = fs_writeBatch(db); bad.slice(i, i + 400).forEach(k => want.has(k) ? b.set(doc(db, "months", k), want.get(k)) : b.delete(doc(db, "months", k))); await b.commit(); }
       try { localStorage.removeItem("tb_month_err"); } catch (e) {}
+      /* ملخص اليوم للرئيسية */
+      const wantD = new Map(await dayWrites(att.filter(d => d.data().date === today()).map(d => ["set", d.ref, d.data()])));
+      const haveD = new Map((await getDocs(query(collection(db, "days"), where("date", "==", today())))).docs.map(d => [d.id, d.data()]));
+      const sigD = d => Object.entries((d || {}).m || {}).map(x => x.join()).sort().join("|");
+      const badD = [...new Set([...wantD.keys(), ...haveD.keys()])].filter(k => sigD(wantD.get(k)) !== sigD(haveD.get(k)));
+      for (let i = 0; i < badD.length; i += 400) { const b = fs_writeBatch(db); badD.slice(i, i + 400).forEach(k => wantD.has(k) ? b.set(doc(db, "days", k), wantD.get(k)) : b.delete(doc(db, "days", k))); await b.commit(); }
+      const dayText = badD.length ? "ملخص اليوم: أُصلح " + badD.length : "ملخص اليوم مطابق";
       /* مقارنة الترتيب بالسجلات: ما الناقص من الحضور والتسميع؟ */
       const byScope = new Map();
       const add = (d, slot) => { const r = d.data(), id = scopeOf(r); if (id === "none") return; const g = byScope.get(id) || { a: [], f: [] }; g[slot].push(r); byScope.set(id, g); };
@@ -1672,7 +1706,7 @@ function monthTool(v) {
       }
       let rankErr = ""; try { rankErr = localStorage.getItem("tb_rank_err") || ""; localStorage.removeItem("tb_rank_err"); } catch (e) {}
       const rankText = (lostA || lostF ? "الترتيب: كان ناقصًا حضور " + lostA + " وتسميع " + lostF + "، وأُصلح" : "الترتيب مطابق") + (rankErr ? " (آخر تعذر: " + rankErr + ")" : "");
-      state.textContent = "حضور: " + att.length + "، متابعات: " + fol.length + "، مستندات: " + want.size + " — " + (bad.length ? "أُصلح المختلف: " + bad.length : "كلها متطابقة") + " | " + rankText;
+      state.textContent = "حضور: " + att.length + "، متابعات: " + fol.length + "، مستندات: " + want.size + " — " + (bad.length ? "أُصلح المختلف: " + bad.length : "كلها متطابقة") + " | " + rankText + " | " + dayText;
     } catch (e) { console.warn(e); state.textContent = "تعذرت المطابقة (" + (e.code || e.message) + ")"; }
     btn.disabled = false;
   } }, "مطابقة المستندات الشهرية");
