@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-132"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-134"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -314,6 +314,8 @@ const countRead = (ref, n) => {
     const path = ref.path || ((ref._query || {}).path || { segments: [] }).segments.join("/"), col = path.split("/")[0] || "other";
     const all = readLog(), d = all[dayStamp()] || (all[dayStamp()] = { total: 0, by: {} });
     d.total += n; d.by[col] = (d.by[col] || 0) + n;
+    const page = ((document.getElementById("title") || {}).textContent || "").trim() || "عند الفتح";
+    (d.at = d.at || {})[page] = (d.at[page] || 0) + n;
     for (const k of Object.keys(all).sort().slice(0, -14)) delete all[k];
     localStorage.setItem("tb_reads", JSON.stringify(all));
   } catch (e) {}
@@ -658,14 +660,18 @@ function teacherHome(box, D, pending, sel) {
     hcard("الطلاب", note("عدد الطلاب: " + studs.length + (pending ? " — طلبات إضافة بانتظار الموافقة: " + pending : "")), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]));
 }
 async function staffHome(box) {
+  /* تُحفظ الرئيسية دقيقتين: العودة إليها لا تقرأ من جديد، وأي حفظ من هذا الجهاز يلغيها */
+  const key = "home:" + me.uid + ":" + today(), hit = memo.get(key);
+  if (hit && Date.now() - hit.at < 120000) return box.replaceChildren(...hit.val);
+  const keep = () => memo.set(key, { at: Date.now(), val: [...box.childNodes] });
   box.replaceChildren(empty("جارٍ التحميل…"));
   try {
     if (["halaqa", "institute"].includes(me.role)) {
       const [D, rq] = await Promise.all([homeData(), getDocs(query(RQ(), where("requesterUid", "==", me.uid))).catch(() => ({ docs: [] })), fetchTop("config", "general").catch(() => {})]);
       D.hs = me.role === "halaqa" ? (await getDocs(query(collection(db, "halaqat"), where("teacherUid", "==", me.uid)))).docs.map(d => ({ id: d.id, ...d.data() })) : [];
-      return teacherHome(box, D, rq.docs.filter(d => d.data().status === "pending" && (d.data().type || "add_student") === "add_student").length);
+      return teacherHome(box, D, rq.docs.filter(d => d.data().status === "pending" && (d.data().type || "add_student") === "add_student").length), keep();
     }
-    const [allH, ms] = await Promise.all([loadHalaqat(), mgr() ? getDocs(collection(db, "mosques")).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))) : [], fetchTop("config", "general").catch(() => {})]);
+    const [allH, ms] = await Promise.all([loadHalaqat(), mgr() ? cached("mosques", 600000, () => getDocs(collection(db, "mosques")).then(r => r.docs.map(d => ({ id: d.id, ...d.data() })))) : [], fetchTop("config", "general").catch(() => {})]);
     /* أعداد فقط لتقليل القراءات؛ وإن تعذر العدّ تُقرأ المستندات */
     const count = async (c, ...w) => { const q = query(collection(db, c), ...w); try { return (await getCountFromServer(q)).data().count; } catch (e) { console.warn(e); return (await getDocs(q)).size; } };
     const eq = (k, x) => where(k, "==", x), scope = me.role === "supervisor" ? sites().map(x => [eq("siteId", x)]) : [[]];
@@ -687,7 +693,7 @@ async function staffHome(box) {
     const stats = hcard("حضور اليوم", chips(byStatus.flat()));
     const top = hcard("المتميزون", "", [hbtn("عرض المتميزين", () => go("services", "top"), true)]);
     if (!mgr()) return box.replaceChildren(hcard("الحلقات", rows.length ? h("div", {}, ...hRows(rows)) : note("لا يوجد طلاب بعد"), [hbtn("المواظبة", () => go("services", "attendance"), true)]), asks, stats,
-      top, hcard("الطلاب", note("عدد الطلاب: " + nStud), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]));
+      top, hcard("الطلاب", note("عدد الطلاب: " + nStud), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)])), keep();
     const at = await Promise.all([{ id: "institute", name: "المعهد" }, ...ms].map(async m => { const w = [eq("siteId", m.id)], [all, here] = await Promise.all([num(w, s => s.siteId === m.id), count("attendance", ...w, day, where("status", "in", ["present", "late"]))]); return { m, all, here }; }));
     const places = at.map(({ m, all, here }) => tapable(line(m.name + " ‹", all ? "حضر " + here + " من " + all : "لا طلاب"), () => go("home", "place", { id: m.id, name: m.name })));
     const late = rows.filter(r => !r.n && r.late);
@@ -696,6 +702,7 @@ async function staffHome(box) {
       hcard("الحلقات المتأخرة", late.length ? h("div", {}, ...hRows(late)) : note("لا توجد حلقات متأخرة")),
       me.role === "admin" ? "" : asks,
       hcard("الإضافة والإدارة", note("عدد الطلاب: " + nStud), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("الإدارة", () => go("settings", "manage"), true), hbtn("التقارير", () => go("services", "reports"), true)]), top);
+    keep();
   } catch (e) {
     console.warn(e);
     box.replaceChildren(empty("تعذر التحميل (" + (e.code || e.message) + ")"), hbtn("إعادة المحاولة", () => staffHome(box)));
@@ -1574,15 +1581,38 @@ function recountTool(v) {
   } }, "إعادة حساب المحصلات");
   box.append(btn, last); setTimeout(() => v.append(box), 0); show();
 }
+/* مؤقت لمرحلة الاختبار: حذف السجلات التجريبية، مع إبقاء الطلاب والحلقات والمساجد والحسابات والإعدادات */
+function wipeTool(v) {
+  const COLS = [["attendance", "الحضور"], ["follow", "المتابعات"], ["points", "النقاط"], ["tops", "المتميزون"], ["requests", "الطلبات"]];
+  const state = h("div", { class: "meta", style: "margin-top:6px" });
+  const btn = h("button", { class: "btn o", style: "width:100%;color:var(--err);border-color:var(--err)", onclick: async () => {
+    if ((prompt("سيُحذف نهائيًا: الحضور والمتابعات والنقاط والمتميزون والطلبات.\nخذ نسخة احتياطية أولًا.\nللتأكيد اكتب: حذف") || "").trim() !== "حذف") return;
+    btn.disabled = true;
+    const report = [];
+    for (const [c, label] of COLS) {
+      state.textContent = "جارٍ حذف " + label + "…";
+      try {
+        const docs = (await getDocs(collection(db, c))).docs;
+        for (let i = 0; i < docs.length; i += 400) { const b = writeBatch(db); docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); }
+        report.push(label + ": " + docs.length);
+      } catch (e) { console.warn(e); report.push(label + ": تعذر (" + (e.code || e.message) + ")"); }
+    }
+    for (const k of Object.keys(topDocs)) delete topDocs[k];
+    state.textContent = "انتهى — " + report.join("، ");
+    btn.disabled = false;
+  } }, "حذف البيانات التجريبية");
+  v.append(h("div", { class: "card", style: "margin-top:14px" }, btn, state));
+}
 function readsTool(v) {
   const box = h("div", { class: "card", style: "margin-top:14px" });
   const draw = () => {
     const d = readLog()[dayStamp()] || { total: 0, by: {} };
     box.replaceChildren(h("b", {}, "عدّاد القراءات (للاختبار)"), h("div", {}, "قراءات اليوم على هذا الجهاز: " + d.total),
       h("div", { class: "meta" }, Object.entries(d.by).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + ": " + n).join(" · ")),
+      h("div", { class: "meta" }, Object.entries(d.at || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + ": " + n).join(" · ")),
       h("div", { style: "display:flex;gap:8px;margin-top:8px" },
         h("button", { class: "btn s", onclick: () => {
-          const text = Object.entries(readLog()).sort().map(([day, x]) => day + "  المجموع " + x.total + "\n" + Object.entries(x.by).map(([k, n]) => "   " + k + ": " + n).join("\n")).join("\n\n");
+          const text = Object.entries(readLog()).sort().map(([day, x]) => day + "  المجموع " + x.total + "\n" + Object.entries(x.by).map(([k, n]) => "   " + k + ": " + n).join("\n") + "\n  حسب الصفحة:\n" + Object.entries(x.at || {}).map(([k, n]) => "   " + k + ": " + n).join("\n")).join("\n\n");
           const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" })), download: "reads-" + dayStamp() + ".txt" }); document.body.append(a); a.click(); a.remove();
         } }, "تنزيل التقرير"),
         h("button", { class: "btn s o", onclick: () => { try { localStorage.removeItem("tb_reads"); } catch (e) {} draw(); } }, "تصفير")));
@@ -1591,7 +1621,7 @@ function readsTool(v) {
 }
 function viewSetGen(v) {
   if (!mgr()) return;
-  if (me.role === "admin") { recountTool(v); setTimeout(() => readsTool(v), 0); }
+  if (me.role === "admin") { recountTool(v); setTimeout(() => { readsTool(v); wipeTool(v); }, 0); }
   grid(v, [["users", "كل الحسابات", () => toAdmin(""), "المدراء والمشرفون وصلاحياتهم"], ["grid", "قوائم الأنشطة", setPage("lists")], ["grid", "النسخ الاحتياطي", setPage("backup")], ...(me.role === "admin" ? [["key", "رمز الدولة", setPage("setCc")]] : [])]);
 }
 function viewSetCc(v) {
@@ -2775,7 +2805,7 @@ async function showBoards(box, s, fresh) {
 /* ---------- المتميزون (الثلاثة الأوائل) ---------- */
 /* ذاكرة مؤقتة: تظهر آخر نتيجة فورًا ثم تتحدث في الخلفية */
 const topDocs = {}, topHs = {};
-const fetchTop = async (c, id) => topDocs[c + "/" + id] = (await getDoc(doc(db, c, id))).data() || {};
+const fetchTop = async (c, id) => topDocs[c + "/" + id] = await cached(c + "/" + id, c === "config" ? 600000 : 120000, async () => (await getDoc(doc(db, c, id))).data() || {});
 async function viewTop(v) {
   let hs = [], inst = false;
   const student = me.role === "student", mine = new Set(), wait = empty("جارٍ التحميل…");
