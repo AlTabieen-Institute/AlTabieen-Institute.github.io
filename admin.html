@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-130"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-132"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -240,8 +240,8 @@ addEventListener("DOMContentLoaded",sync);
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getDoc, getDocs } from "./reads.js";
-import { getFirestore, doc, updateDoc, setDoc, deleteDoc, writeBatch, collection, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch } from "./reads.js";
+import { getFirestore, doc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",

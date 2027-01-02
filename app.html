@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-130"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-132"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -303,8 +303,8 @@ addEventListener("DOMContentLoaded",sync);
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getCountFromServer, getDoc, getDocs, runTransaction, readsToday, readsReport, clearReads } from "./reads.js";
-import { getFirestore, doc, addDoc, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getCountFromServer, getDoc, getDocs, runTransaction, readsToday, readsReport, clearReads, addDoc, setDoc, updateDoc, deleteDoc, writeBatch, fresh } from "./reads.js";
+import { getFirestore, doc, collection, query, where, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
@@ -425,20 +425,38 @@ const AVATAR = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="#40555
 const face = (size, ring) => { const d = h("div", { style: "width:" + size + "px;height:" + size + "px;border-radius:50%;background:#fff;border:3px solid " + ring + ";overflow:hidden;margin:0 auto" }); d.innerHTML = AVATAR; return d; };
 async function studentHome(v) {
   const wait = empty("جارٍ التحميل…"); v.append(wait);
-  let s, recs = [];
+  let s, recs = [], att = null;
   /* عند الفتح: هذا الشهر والسابق فقط، والأقدم يُجلب عند طلبه */
-  const pm = new Date(today().slice(0, 7) + "-01T12:00:00Z"); pm.setUTCMonth(pm.getUTCMonth() - 1);
-  const fromIso = pm.toISOString().slice(0, 10), fromKey = +fromIso.replace(/-/g, "");
-  let full = false;
+  const keyAgo = n => { const d = new Date(today() + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - n); return +d.toISOString().slice(0, 10).replace(/-/g, ""); };
+  const isoK = k => String(k).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3");
+  let fromKey = Math.min(periodKeys(dayKey()).week, keyAgo(1));
   const attQ = () => query(collection(db, "attendance"), where("studentId", "==", s.id));
   const recent = async (q, cond) => { try { return await getDocs(query(q, cond)); } catch (e) { console.warn(e); if (e.code === "resource-exhausted") throw e; return getDocs(q); } };
   const rows = r => r.docs.map(d => d.data());
-  const loadAll = async () => { if (full) return; const [f, a] = await Promise.all([getDocs(fq(s.id, s)), getDocs(attQ())]); recs = rows(f).sort(newer); att = rows(a); full = true; };
+  /* سجلات ما قبل هذا الأسبوع تُحفظ في جهاز الطالب 7 أيام، فلا تُقرأ من جديد */
+  const pack = o => JSON.stringify(o, (k, x) => x && typeof x.toMillis === "function" ? { __ts: x.toMillis() } : x);
+  const unpack = t => JSON.parse(t, (k, x) => x && x.__ts !== undefined ? { seconds: Math.floor(x.__ts / 1000), toMillis: () => x.__ts, toDate: () => new Date(x.__ts) } : x);
+  let queue = Promise.resolve();
+  const loadFrom = start => queue = queue.catch(() => {}).then(async () => {
+    if (!start || start >= fromKey) return;
+    const store = "tb_h:" + me.uid + ":" + s.id;
+    let c = null;
+    try { c = unpack(localStorage.getItem(store)); if (c && (Date.now() - c.at > 7 * 86400000 || c.hi > fromKey)) c = null; } catch (e) { c = null; }
+    const between = (q, field, lo, hi) => getDocs(query(q, where(field, ">=", lo), ...(hi ? [where(field, "<", hi)] : []))).then(rows);
+    const gaps = !c ? [[start, fromKey]] : [...(start < c.lo ? [[start, c.lo]] : []), ...(c.hi < fromKey ? [[c.hi, fromKey]] : [])];
+    const got = await Promise.all(gaps.map(([lo, hi]) => Promise.all([between(fq(s.id, s), "dayKey", lo, hi), between(attQ(), "date", isoK(lo), isoK(hi))])));
+    const now = att ? null : await between(attQ(), "date", isoK(fromKey));
+    const all = { lo: c ? Math.min(c.lo, start) : start, hi: fromKey, at: c ? c.at : Date.now(), f: (c ? c.f : []).concat(...got.map(g => g[0])), a: (c ? c.a : []).concat(...got.map(g => g[1])) };
+    try { localStorage.setItem(store, pack(all)); } catch (e) {}
+    recs = recs.concat(all.f.filter(r => r.dayKey >= start)).sort(newer);
+    att = (att || now).concat(all.a.filter(r => r.date >= isoK(start)));
+    fromKey = start;
+  });
   try {
     const [studs] = await Promise.all([loadStudents(), loadPaths(), fetchTop("config", "general").catch(() => {})]);
     s = studs[0];
     if (s) recs = rows(await recent(fq(s.id, s), where("dayKey", ">=", fromKey))).sort(newer);
-    if (s && !recs.length) { recs = rows(await getDocs(fq(s.id, s))).sort(newer); }
+    if (s && !recs.length) await loadFrom(keyAgo(60)).catch(e => console.warn(e));
   } catch (e) { wait.textContent = "تعذر التحميل."; return; }
   if (!wait.isConnected) return;
   wait.remove();
@@ -464,13 +482,13 @@ async function studentHome(v) {
     for (const [d, l] of Object.entries((data.rank || {}).d || {})) if (+d >= a && +d <= b) for (const x of l) { const [id, sc] = x.split("|"); (sum[id] = sum[id] || []).push(+sc || 0); }
     return Object.entries(sum).map(([id, l]) => [id, Math.round(l.reduce((p, q) => p + q, 0) / l.length)]).sort((p, q) => q[1] - p[1]).map(x => x.join("|"));
   };  const tabs = h("div", { class: "sh-tabs", style: "display:flex;gap:8px;overflow-x:auto;padding:4px 0" }), box = h("div"), stats = h("div");
-  let att = null;
   const loadAtt = async () => {
     if (att) return drawStats();
-    try { const r = rows(await recent(attQ(), where("date", ">=", fromIso))); att = att || r; drawStats(); }
+    try { const r = rows(await recent(attQ(), where("date", ">=", isoK(fromKey)))); att = att || r; drawStats(); }
     catch (e) { console.warn(e); stats.replaceChildren(empty("تعذر تحميل المواظبة: " + (e.code || ""))); }
   };
-  const older = () => { const [kind, key] = pick(); return kind === "r" ? key[0] < fromKey : kind === "d" || kind === "w" ? key < fromKey : kind === "m" ? key < Math.floor(fromKey / 100) : key * 10000 + 101 < fromKey; };
+  const startOf = () => { const [kind, key] = pick(); return kind === "r" ? key[0] : kind === "m" ? key && key * 100 + 1 : kind === "y" ? key * 10000 + 101 : key; };
+  const older = () => { const k = startOf(); return k > 0 && k < fromKey; };
   const inPeriod = dk => match(dk);
   const drawStats = () => {
     if (!att) return;
@@ -518,13 +536,13 @@ async function studentHome(v) {
   const when = h("div", { style: "text-align:center;font-weight:700;color:var(--gold);margin:6px 0" });
   const draw = async () => {
     const my = ++turn;
-    if (older() && !full) {
+    if (older()) {
       /* يتلوّن الزر فورًا ويظهر التحميل ريثما تصل البيانات الأقدم */
       tabs.replaceChildren(...T.map(([k, l]) => h("button", { class: "btn s" + (tab === k ? "" : " o"), style: "flex:0 0 auto", onclick: () => { tab = k; draw(); } }, l)));
       custom.hidden = tab !== "c"; showMode();
       box.replaceChildren(empty("جارٍ التحميل…")); stats.replaceChildren();
     }
-    if (older() && !full) await loadAll().catch(e => { console.warn(e); toast("تعذر جلب البيانات الأقدم (" + (e.code || e.message) + ")"); });
+    if (older()) await loadFrom(startOf()).catch(e => { console.warn(e); toast("تعذر جلب البيانات الأقدم (" + (e.code || e.message) + ")"); });
     if (my !== turn) return;
     tabs.replaceChildren(...T.map(([k, l]) => h("button", { class: "btn s" + (tab === k ? "" : " o"), style: "flex:0 0 auto", onclick: () => { tab = k; draw(); } }, l)));
     custom.hidden = tab !== "c"; showMode();
@@ -571,10 +589,18 @@ async function studentHome(v) {
   day.onchange = d1.onchange = d2.onchange = () => draw();
   const done = r => h("div", { class: "card sh-done" }, h("b", {}, FT[r.type] + ": " + rng(r)), h("div", {}, h("span", { class: "sh-grade" }, "العلامة: " + grTxt(r.grade))), h("div", { class: "meta" }, dayName(isoOf(r.dayKey)) + " " + gDate(isoOf(r.dayKey))));
   const list = h("div", {}, ...(recs.length ? [done(recs[0])] : [empty("القائمة فارغة")]));
-  let open = false;
-  const more = h("button", { class: "btn s o", onclick: async () => { if (!open) await loadAll().catch(e => console.warn(e)); open = !open; more.textContent = open ? "إخفاء" : "جميع إنجازاتك"; list.replaceChildren(...recs.slice(0, open ? recs.length : 1).map(done)); } }, "جميع إنجازاتك");
+  let open = false, depth = 60;
+  const more = h("button", { class: "btn s o" }, "جميع إنجازاتك");
+  const older_ = h("button", { class: "btn s o", style: "width:100%", onclick: async () => { depth += 60; await show(); } }, "تحميل سجلات أقدم");
+  const show = async () => {
+    older_.disabled = true;
+    if (open) await loadFrom(keyAgo(depth)).catch(e => { console.warn(e); toast("تعذر جلب البيانات الأقدم"); });
+    older_.disabled = false;
+    list.replaceChildren(...recs.slice(0, open ? recs.length : 1).map(done), ...(open ? [older_] : []));
+  };
+  more.onclick = () => { open = !open; more.textContent = open ? "إخفاء" : "جميع إنجازاتك"; show(); };
   const title = (t, b) => h("div", { class: "between", style: "margin:14px 0 8px" }, h("b", { style: "font-size:1.150rem;color:var(--g)" }, t), b);
-  v.append(tabs, custom, when, box, title("آخر إنجازاتك", recs.length > 1 || (recs.length && !full) ? more : ""), list,
+  v.append(tabs, custom, when, box, title("آخر إنجازاتك", more), list,
     title("أرقام وإحصاءات", h("button", { class: "btn s o", onclick: () => go("services", "repAtt") }, "عرض المزيد")), stats);
   draw();
 }
@@ -631,7 +657,7 @@ function teacherHome(box, D, pending, sel) {
     hcard("المتميزون", "", [hbtn("عرض المتميزين", () => go("services", "top"), true)]),
     hcard("الطلاب", note("عدد الطلاب: " + studs.length + (pending ? " — طلبات إضافة بانتظار الموافقة: " + pending : "")), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]));
 }
-async function staffHome(box) {
+async function staffHome(box, detail) {
   box.replaceChildren(empty("جارٍ التحميل…"));
   try {
     if (["halaqa", "institute"].includes(me.role)) {
@@ -649,7 +675,7 @@ async function staffHome(box) {
     const list = allH.filter(x => !x.suspended).map(x => ({ id: x.id, short: hlq(x.name), sc: x.sched, name: [hlq(x.name), x.mosqueName].filter(Boolean).join(" — "), w: [eq("siteId", x.mosqueId), eq("halaqaId", x.id)], test: s => s.halaqaId === x.id }));
     if (mgr() || sites().includes("institute")) list.push({ name: "المعهد", short: "المعهد", inst: true, sc: cfg().instSched, w: [eq("siteId", "institute")], test: s => s.siteId === "institute" });
     const [rowsAll, byStatus, total] = await Promise.all([
-      Promise.all(list.map(async g => { const [t, n] = await Promise.all([num(g.w, g.test), count("attendance", ...g.w, day)]); return { ...g, t, n, late: isLate(g.sc, g.inst) }; })),
+      Promise.all((mgr() && !detail ? [] : list).map(async g => { const [t, n] = await Promise.all([num(g.w, g.test), count("attendance", ...g.w, day)]); return { ...g, t, n, late: isLate(g.sc, g.inst) }; })),
       Promise.all(["present", "absent", "late", "excused"].map(async k => Array(await sum(w => count("attendance", ...w, day, eq("status", k)))).fill({ status: k }))),
       sum(w => count("students", ...w))]);
     const rows = rowsAll.filter(g => g.t).sort((a, b) => a.n / a.t - b.n / b.t), nStud = Math.max(0, total - susp.length);
@@ -662,12 +688,14 @@ async function staffHome(box) {
     const top = hcard("المتميزون", "", [hbtn("عرض المتميزين", () => go("services", "top"), true)]);
     if (!mgr()) return box.replaceChildren(hcard("الحلقات", rows.length ? h("div", {}, ...hRows(rows)) : note("لا يوجد طلاب بعد"), [hbtn("المواظبة", () => go("services", "attendance"), true)]), asks, stats,
       top, hcard("الطلاب", note("عدد الطلاب: " + nStud), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("عرض الطلاب", () => go("services", "students"), true)]));
-    const at = await Promise.all([{ id: "institute", name: "المعهد" }, ...ms].map(async m => { const w = [eq("siteId", m.id)], [all, here] = await Promise.all([num(w, s => s.siteId === m.id), count("attendance", ...w, day, where("status", "in", ["present", "late"]))]); return { m, all, here }; }));
+    const at = await Promise.all((detail ? [{ id: "institute", name: "المعهد" }, ...ms] : []).map(async m => { const w = [eq("siteId", m.id)], [all, here] = await Promise.all([num(w, s => s.siteId === m.id), count("attendance", ...w, day, where("status", "in", ["present", "late"]))]); return { m, all, here }; }));
     const places = at.map(({ m, all, here }) => tapable(line(m.name + " ‹", all ? "حضر " + here + " من " + all : "لا طلاب"), () => go("home", "place", { id: m.id, name: m.name })));
     const late = rows.filter(r => !r.n && r.late);
     box.replaceChildren(...(me.role === "admin" ? [asks] : []),
-      hcard("المساجد والمعهد اليوم", h("div", {}, ...places)), stats,
-      hcard("الحلقات المتأخرة", late.length ? h("div", {}, ...hRows(late)) : note("لا توجد حلقات متأخرة")),
+      stats,
+      ...(detail ? [hcard("المساجد والمعهد اليوم", h("div", {}, ...places)),
+        hcard("الحلقات المتأخرة", late.length ? h("div", {}, ...hRows(late)) : note("لا توجد حلقات متأخرة"))]
+        : [hcard("التفاصيل", note("المساجد والحلقات المتأخرة"), [hbtn("عرض التفاصيل", () => staffHome(box, true), true)])]),
       me.role === "admin" ? "" : asks,
       hcard("الإضافة والإدارة", note("عدد الطلاب: " + nStud), [hbtn("إضافة طالب", () => go("services", "students", { add: true })), hbtn("الإدارة", () => go("settings", "manage"), true), hbtn("التقارير", () => go("services", "reports"), true)]), top);
   } catch (e) {
@@ -1404,6 +1432,7 @@ async function viewAlerts(v) {
 }
 const COLS = ["users", "mosques", "halaqat", "students", "counters", "attendance", "requests", "follow"];
 async function backup() {
+  fresh();
   const out = { app: "altabieen", at: new Date().toISOString(), data: {} };
   for (const c of COLS) out.data[c] = (await getDocs(collection(db, c))).docs.map(d => ({ id: d.id, ...d.data() }));
   const json = JSON.stringify(out, (k, v) => v && typeof v.toMillis === "function" ? { __ts: v.toMillis() } : v);
@@ -1450,7 +1479,7 @@ function viewBackup(v) {
   const cl = h("div", { class: "card" }), clOut = h("div", { class: "meta" });
   const cbtn = h("button", { class: "btn no", style: "width:100%;margin-top:12px" }, "فحص وحذف البيانات القديمة");
   cbtn.onclick = async () => {
-    cbtn.disabled = true; clOut.textContent = "";
+    cbtn.disabled = true; clOut.textContent = ""; fresh();
     try {
       const f = (await getDocs(collection(db, "follow"))).docs.filter(d => !d.data().dayKey);
       const oldShape = d => { const x = d.data(); return !!(x.day || x.week || x.month); };
@@ -1615,8 +1644,8 @@ async function viewStudents(v) {
   if (staff() || canReq()) bar.append(h("button", { class: "btn s", onclick: () => studentForm(v, null) }, "+ طالب"));
   const mine = h("div"), list = h("div"); v.append(bar, mine, list);
   if (canReq()) myPending(mine);
-  let all;
-  try { all = await loadStudents(); } catch (e) { list.append(empty("تعذر تحميل الطلاب.")); return; }
+  let all = [], turn = 0;
+  const pick = mgr() && world === "halaqa" ? h("select", {}, h("option", { value: "" }, "— اختر الحلقة —"), h("option", { value: "*" }, "كل الطلاب (للبحث)")) : null;
   const draw = () => {
     list.replaceChildren();
     const t = np(q.value.trim());
@@ -1624,7 +1653,26 @@ async function viewStudents(v) {
     if (!r.length) list.append(empty("لا يوجد طلاب."));
     r.forEach(s => list.append(stuCard(s, v)));
   };
-  q.oninput = draw; draw();
+  q.oninput = () => { if (!pick || pick.value) draw(); };
+  const fail = () => list.replaceChildren(empty("تعذر تحميل الطلاب."));
+  if (!pick) {
+    const get = mgr() ? getDocs(query(collection(db, "students"), where("siteId", "==", "institute"))).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))) : loadStudents();
+    try { all = await get; } catch (e) { return fail(); }
+    return draw();
+  }
+  v.insertBefore(pick, mine);
+  list.append(empty("اختر حلقة لعرض طلابها."));
+  try { (await loadHalaqat()).forEach(x => pick.append(h("option", { value: x.id }, hlq(x.name) + (x.mosqueName ? " — " + x.mosqueName : "")))); } catch (e) { return fail(); }
+  pick.onchange = async () => {
+    const my = ++turn, id = pick.value;
+    all = []; list.replaceChildren(empty(id ? "جارٍ التحميل…" : "اختر حلقة لعرض طلابها."));
+    if (!id) return;
+    try {
+      const got = id === "*" ? await loadStudents() : (await getDocs(query(collection(db, "students"), where("halaqaId", "==", id)))).docs.map(d => ({ id: d.id, ...d.data() }));
+      if (my !== turn) return;
+      all = got; draw();
+    } catch (e) { if (my === turn) fail(); }
+  };
 }
 function stuCard(s, v) {
   const c = h("div", { class: "card" }, h("b", {}, s.name),
@@ -2821,6 +2869,9 @@ async function viewTop(v) {
 async function buildOwn() {
   const filters = me.role === "halaqa" ? [["halaqaUid", me.uid]] : me.role === "institute" ? [["siteId", "institute"]] : me.role === "supervisor" ? sites().map(x => ["siteId", x]) : [];
   if (!filters.length) return;
+  const done = "tb_built7:" + me.uid + ":" + sites().join(",");
+  try { if (localStorage.getItem(done)) return; } catch (e) {}
+  const mark = () => { try { localStorage.setItem(done, "1"); } catch (e) {} };
   const get = async c => (await Promise.all(filters.map(([k, v]) => getDocs(query(collection(db, c), where(k, "==", v)))))).flatMap(r => r.docs.map(d => ({ id: d.id, ...d.data() })));
   const studs = await get("students"), need = new Set();
   for (const id of new Set(studs.map(scopeOf))) {
@@ -2829,7 +2880,7 @@ async function buildOwn() {
     if (!(p.data() || {}).built) need.add(id);
     else if ((tp.data() || {}).rv !== 7) await editBoard(id, () => {}); /* البيانات جاهزة، تُحدَّث القوائم فقط */
   }
-  if (!need.size) return;
+  if (!need.size) return mark();
   const [rs, as] = await Promise.all([get("follow"), get("attendance")]);
   await loadPaths();
   for (const id of need) await editBoard(id, P => {
@@ -2842,8 +2893,10 @@ async function buildOwn() {
     }
     P.built = true;
   });
+  mark();
 }
 async function recountPoints(force) {
+  fresh();
   const today = dayKey(), mark = "tb_recount9";
   try { if (!force && localStorage.getItem(mark) === String(today)) return; } catch (e) {}
   const from = sinceKey(), iso = String(from).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3");
@@ -2878,7 +2931,7 @@ async function recountPoints(force) {
   delete topDocs["config/general"];
 }
 onAuthStateChanged(auth, async u => {
-  if (!u) { localStorage.removeItem("tb_in"); location.replace("login.html"); return; }
+  if (!u) { Object.keys(localStorage).filter(k => k.startsWith("tb_h:")).forEach(k => localStorage.removeItem(k)); localStorage.removeItem("tb_in"); location.replace("login.html"); return; }
   try {
     const tick = syncClock(); /* يعمل مع قراءة الحساب في الوقت نفسه */
     const s = await getDoc(doc(db, "users", u.uid));
