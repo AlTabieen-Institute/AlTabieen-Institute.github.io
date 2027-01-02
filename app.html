@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-129"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-130"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -303,7 +303,8 @@ addEventListener("DOMContentLoaded",sync);
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getCountFromServer, getFirestore, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getCountFromServer, getDoc, getDocs, runTransaction, readsToday, readsReport, clearReads } from "./reads.js";
+import { getFirestore, doc, addDoc, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
@@ -405,6 +406,7 @@ addEventListener("popstate", () => {
   tab = top.tab; sub = top.sub; arg = top.arg; render();
 });
 function render() {
+  window.tbScreen = (sub || tab) + (world ? " (" + world + ")" : "");
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   const v = $("view"); v.replaceChildren();
   $("title").textContent = sub ? TITLES[sub] : TABS[tab];
@@ -1511,6 +1513,17 @@ function viewSettings(v) {
     Promise.all([pendingForMe().catch(() => []), canAcc() ? pendingAccounts().catch(() => []) : []]).then(([a, b]) => { const n = a.length + b.length; if (n) nb.firstChild.prepend("(" + n + ") "); });
     grid(v, [["mosque", "المعهد", setPage("setInst"), "المشرفون والطلاب والدوام والتعليم"], ["quran", "الحلقات", setPage("setHal"), "المساجد والحلقات والمشرفون والتعليم"],
       ["grid", "أوقات الأذان", () => go("settings", "sched"), "المحافظة والأذان والإقامة"], ["grid", "النظام", setPage("setGen"), "كل الحسابات والنسخ الاحتياطي"]]);
+  }
+  if (me.role === "admin") {
+    const info = h("div", { class: "meta" });
+    const show = () => info.textContent = "قراءات هذا الجهاز اليوم: " + readsToday();
+    v.append(h("div", { class: "card" }, h("b", {}, "عدّاد القراءات"), info,
+      h("button", { class: "btn", style: "width:100%;margin-top:12px", onclick: () => {
+        const a = h("a", { href: URL.createObjectURL(new Blob([readsReport()], { type: "text/plain;charset=utf-8" })), download: "reads-report-" + today() + ".txt" });
+        document.body.append(a); a.click(); a.remove();
+      } }, "تنزيل تقرير القراءات"),
+      h("button", { class: "btn o", style: "width:100%;margin-top:8px", onclick: () => { if (confirm("تصفير عدّاد القراءات؟")) { clearReads(); show(); } } }, "تصفير العدّاد")));
+    show();
   }
   head(v, "حسابي");
   if (u && u.providerData.some(p => p.providerId === "password")) grid(v, [["key", "تغيير كلمة المرور", setPage("setPass")]]);
@@ -2872,6 +2885,7 @@ onAuthStateChanged(auth, async u => {
     const d = s.exists() ? s.data() : null;
     if (!d || !ROLES[d.role]) { location.replace("login.html"); return; }
     me = { uid: u.uid, name: d.name || "", role: d.role, sites: d.scope || [], reports: !!d.canReports, accts: d.canStudentAccounts === true };
+    window.tbRole = ROLES[me.role];
     world = worlds().includes("institute") ? "institute" : worlds()[0] || "halaqa"; /* المعهد هو الافتراضي */
     await tick;
     $("app").hidden = false; $("boot").remove(); render();
