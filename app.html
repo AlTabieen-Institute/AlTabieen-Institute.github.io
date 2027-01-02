@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-137"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-138"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -2523,6 +2523,7 @@ function followStudent(v, s) {
         try {
           await setDoc(doc(db, "attendance", d + "_" + s.id), { studentId: s.id, studentName: s.name, date: d, status: k, halaqaId: s.halaqaId || "", halaqaUid: s.halaqaUid || "", ownerUid: s.ownerUid || "", world: s.world || "halaqa", siteId: s.siteId || "", by: me.uid, updatedAt: serverTimestamp() });
           att = k; drawAtt(); refreshGate();
+          attApply([[s, d, k]]).catch(e => toast("حُفظ الحضور، وتعذر تحديث الترتيب: " + (e.code || e.message)));
         } catch (e) { toast("تعذر الحفظ."); }
       };
       bs.append(b);
