@@ -6,7 +6,7 @@
 /* تحديث تلقائي: عند فتح الصفحة يقارن رقم الإصدار في version.json بالمحفوظ في الجهاز،
    فإذا وُجد إصدار جديد يجلب الملفات الجديدة (ستايل/سكربت/صفحة) ويتجاهل القديمة ثم يعيد التحميل مرة واحدة. */
 (function(){try{
-var V="2027.01.02-136"; /* رقم إصدار هذه الصفحة نفسها */
+var V="2027.01.02-137"; /* رقم إصدار هذه الصفحة نفسها */
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){
   if(!j||!j.v||String(j.v)===V)return;
   var K="tb_try:"+location.pathname+":"+j.v,n=+sessionStorage.getItem(K)||0;
@@ -1221,7 +1221,10 @@ function keepRecent(old, tops) {
     stat: { d: join((old.stat || {}).d, tops.stat.d, 0) }, off: join(old.off, tops.off, from) };
 }
 const boardData = P => ({ names: { ...(P.names || {}) }, q: prune(P.q), a: prune(P.a), prog: { ...(P.prog || {}) }, built: !!P.built, hist: { ...(P.hist || {}) } });
-async function editBoard(id, change) {
+let boardQ = Promise.resolve();
+const rankFail = e => { console.warn("الترتيب", e); try { localStorage.setItem("tb_rank_err", new Date().toISOString().slice(0, 16) + " " + (e.code || e.message)); } catch (x) {} };
+const editBoard = (id, change) => { const p = boardQ.then(() => editBoardNow(id, change)); boardQ = p.catch(rankFail); return p; };
+async function editBoardNow(id, change) {
   await loadRank();
   const pref = doc(db, "points", id), tref = doc(db, "tops", id);
   await runTransaction(db, async t => {
@@ -1651,7 +1654,25 @@ function monthTool(v) {
       const bad = [...new Set([...want.keys(), ...have.keys()])].filter(k => sig(want.get(k)) !== sig(have.get(k)));
       for (let i = 0; i < bad.length; i += 400) { const b = fs_writeBatch(db); bad.slice(i, i + 400).forEach(k => want.has(k) ? b.set(doc(db, "months", k), want.get(k)) : b.delete(doc(db, "months", k))); await b.commit(); }
       try { localStorage.removeItem("tb_month_err"); } catch (e) {}
-      state.textContent = "حضور: " + att.length + "، متابعات: " + fol.length + "، مستندات: " + want.size + " — " + (bad.length ? "أُصلح المختلف: " + bad.length : "كلها متطابقة");
+      /* مقارنة الترتيب بالسجلات: ما الناقص من الحضور والتسميع؟ */
+      const byScope = new Map();
+      const add = (d, slot) => { const r = d.data(), id = scopeOf(r); if (id === "none") return; const g = byScope.get(id) || { a: [], f: [] }; g[slot].push(r); byScope.set(id, g); };
+      att.forEach(d => add(d, "a")); fol.forEach(d => add(d, "f"));
+      let lostA = 0, lostF = 0;
+      for (const [id, g] of byScope) {
+        const P = (await getDoc(doc(db, "points", id))).data() || {};
+        const a = g.a.filter(r => ((P.a || {})[r.studentId] || {})[r.date.replace(/-/g, "")] !== r.status);
+        const f = g.f.filter(r => ((P.q || {})[r.studentId] || {})[r.dayKey + "_" + r.type] !== r.grade);
+        lostA += a.length; lostF += f.length;
+        if (a.length || f.length) await editBoard(id, B => {
+          for (const r of [...g.a, ...g.f]) if (r.studentName) B.names[r.studentId] = r.studentName;
+          for (const r of a) (B.a[r.studentId] = B.a[r.studentId] || {})[r.date.replace(/-/g, "")] = r.status;
+          for (const r of f) (B.q[r.studentId] = B.q[r.studentId] || {})[r.dayKey + "_" + r.type] = r.grade;
+        });
+      }
+      let rankErr = ""; try { rankErr = localStorage.getItem("tb_rank_err") || ""; localStorage.removeItem("tb_rank_err"); } catch (e) {}
+      const rankText = (lostA || lostF ? "الترتيب: كان ناقصًا حضور " + lostA + " وتسميع " + lostF + "، وأُصلح" : "الترتيب مطابق") + (rankErr ? " (آخر تعذر: " + rankErr + ")" : "");
+      state.textContent = "حضور: " + att.length + "، متابعات: " + fol.length + "، مستندات: " + want.size + " — " + (bad.length ? "أُصلح المختلف: " + bad.length : "كلها متطابقة") + " | " + rankText;
     } catch (e) { console.warn(e); state.textContent = "تعذرت المطابقة (" + (e.code || e.message) + ")"; }
     btn.disabled = false;
   } }, "مطابقة المستندات الشهرية");
@@ -1928,7 +1949,7 @@ async function viewAttendance(v) {
     }));
     busy = false;
     const bad = res.filter(r => r.status === "rejected").length;
-    attApply(done).catch(() => {}); /* المتميزون يتحدثون في الخلفية */
+    attApply(done).catch(e => toast("حُفظت المواظبة، وتعذر تحديث الترتيب: " + (e.code || e.message))); /* المتميزون يتحدثون في الخلفية */
     toast(bad ? "تعذر حفظ " + bad + "، وبقيت معلّمة." : "تم حفظ المواظبة");
     draw();
   };
