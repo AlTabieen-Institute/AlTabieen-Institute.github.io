@@ -240,8 +240,7 @@ addEventListener("DOMContentLoaded",sync);
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch } from "./reads.js";
-import { getFirestore, doc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, updateDoc, setDoc, deleteDoc, writeBatch, collection, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyAWOoem2sfPDYFJ4fYrnCfl7jq5gpS_2PM",
@@ -255,7 +254,6 @@ const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const ROLES = { admin: "مسؤول الموقع", manager: "مدير المعهد", supervisor: "مشرف عام", institute: "مشرف معهد", halaqa: "مشرف حلقة", student: "طالب" };
 let me = null, sites = [{ id: "institute", name: "معهد التابعين" }];
-window.tbScreen = "صفحة الحسابات"; window.tbRole = "مسؤول/مدير";
 const SITE = new URLSearchParams(location.search).get("site"); /* institute أو halaqa */
 const inSite = d => !SITE || d.role === SITE || (d.role === "supervisor" && (d.scope || []).some(i => (i === "institute") === (SITE === "institute")));
 const grantable = () => Object.keys(ROLES).filter(k => k !== "admin" && (me.role === "admin" || k !== "manager"));
